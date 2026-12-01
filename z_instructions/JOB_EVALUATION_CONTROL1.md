@@ -2603,3 +2603,8 @@ ssh -T silverlamb759@silverlamb759.sakura.ne.jp 'cd ~/SunBWork && git rev-parse 
 
 2026-12-01 完了（最新状態）: 利用者「成功です」により、直前の3項目すべて（部署の対象者行に有休/午前休/午後休、詳細モーダルで有休は終日/半休は登録時刻、通常ジョブ予定の維持）を確認。実装・関連回帰232件2416断言/実Vue3スクリプト・本番1a688a5f0配備・依頼した利用者画面確認は完了。遅刻/早退の実画面確認まで拡張しない（合成で確認済み）。DB/勤務実績/作業評価/登録公開権限は変更なし。Seeder未実行。3資料をarchivedへ保管。次の1手は保留中TODO繰返しの未確認4条件へ戻る。今回の成功済み画面は再依頼しない。
 完了資料: archived/DEPARTMENT_ABSENCE_PLAN1.md・DEPARTMENT_ABSENCE_MANAGER1.md・DEPARTMENT_ABSENCE1_PROMPT.md。
+
+2026-12-01 確定要望: イルカの会議/外出等の自動状態が予定終了後に在席へ戻るよう調査修正。ヘッダーpollなし、Controller本人限定同期、終了境界gteと未対応予定の干渉を確認。IRUKA_CALENDAR_RETURN_PLAN1/MANAGER1/PROMPTへ30秒更新と同社対象者の同期・手動優先/休暇/コメント保持を設計。具体設計確認待ち、今回アプリ/本番未変更。TODO4条件は保留維持。
+
+2026-12-01 利用者yesで具体設計を承認し実装。保存用専用branch feature/iruka-calendar-return-20261201（作業場所は既存隔離/tmp/sunbwork-department-absence-20261201）。CalendarPresenceSyncで同社対象者の会議/外出を一括取得・JST判定、終了時刻を排他、対象外種別の干渉除外。対象予定またはcalendar状態の人だけ本人/在席行lockで再読取して更新、予定後の手動変更とコメントを保持、同じ状態は再保存しない。PC/モバイルは共有usePresenceRefreshで30秒poll/画面復帰/cleanup。休暇投影は既存のまま最後に適用。
+コード検証: 関連回帰121件1245断言成功、対象者絞り込み後の最終13件112断言成功。新しい実Vue PC/モバイルpollとfocus/visibility/unmount/休暇表示、既存休暇Vueも成功。変更PHP構文、/members build33.77秒・manifest887/ref1135欠落0成功。本番読取は1a688a5f0/main・追跡変更なし・既知未追跡7件。今回未配備/利用者画面未確認。次は固定差分と正確なpush/SSH手順を確認して配備。migration/Seeder/本番の試験状態変更/通知は行わない。TODO4条件は保留。

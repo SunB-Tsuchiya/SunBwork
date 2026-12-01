@@ -29,6 +29,8 @@ import { ref, computed, inject, onMounted, onUnmounted } from 'vue';
 import IrukaStatusModal from './IrukaStatusModal.vue';
 import { getStatus } from './statusConfig.js';
 
+import { usePresenceRefresh } from '@/Composables/usePresenceRefresh';
+
 const authUser = inject('authUser', null);
 
 const currentStatus  = ref(null); // null = ロード中（退社で一瞬チカチカするのを防ぐ）
@@ -54,6 +56,8 @@ onMounted(async () => {
 onUnmounted(() => {
     window.removeEventListener('iruka:refresh', fetchSelf);
 });
+
+usePresenceRefresh(fetchSelf);
 
 async function fetchSelf() {
     try {

@@ -20,6 +20,53 @@ class PersonalAbsencePlansTest extends UnifiedMyJobCreateTest
         Schema::create('worktypes',function(Blueprint $t){$t->id();$t->integer('company_id');$t->string('name');$t->string('start_time');$t->string('end_time');$t->integer('sort_order')->default(0);});
     }
     protected function tearDown():void {Carbon::setTestNow();parent::tearDown();}
+    private function presenceFixture(): void {
+        Carbon::setTestNow(Carbon::parse('2026-12-01 10:00:00','Asia/Tokyo'));
+        Schema::table('users', fn (Blueprint $t) => $t->integer('ghost_owner_id')->nullable());
+        Schema::table('events', fn (Blueprint $t) => $t->integer('event_item_type_id')->nullable());
+        Schema::create('event_item_types',function(Blueprint $t){$t->id();$t->string('slug');});
+        DB::table('event_item_types')->insert([['id'=>1,'slug'=>'conference'],['id'=>2,'slug'=>'other'],['id'=>3,'slug'=>'outing']]);
+    }
+    private function presenceSync(): void {
+        app(\App\Services\CalendarPresenceSync::class)->sync(1,User::with('presenceStatus')->get());
+    }
+    public function test_presence_meeting_starts_and_ends_at_exact_boundary_and_keeps_comment(): void {
+        $this->presenceFixture();
+        UserPresenceStatus::create(['user_id'=>1,'status'=>'present','comment'=>'保護するコメント','status_source'=>'manual','status_changed_at'=>'2026-11-30 18:00:00']);
+        DB::table('events')->insert(['user_id'=>1,'event_item_type_id'=>1,'starts_at'=>'2026-12-01 10:00:00','ends_at'=>'2026-12-01 11:00:00']);
+        Carbon::setTestNow('2026-12-01 09:59:59');$this->presenceSync();self::assertSame('present',UserPresenceStatus::first()->status);
+        Carbon::setTestNow('2026-12-01 10:00:00');$this->presenceSync();$p=UserPresenceStatus::first();self::assertSame('meeting',$p->status);$updated=$p->updated_at->format('Y-m-d H:i:s');
+        Carbon::setTestNow('2026-12-01 10:01:00');$this->presenceSync();self::assertSame($updated,UserPresenceStatus::first()->updated_at->format('Y-m-d H:i:s'));
+        Carbon::setTestNow('2026-12-01 11:00:00');$this->presenceSync();$p=UserPresenceStatus::first();self::assertSame('present',$p->status);self::assertSame('manual',$p->status_source);self::assertSame('保護するコメント',$p->comment);
+        self::assertFalse(Schema::hasTable('diaries'));self::assertFalse(Schema::hasTable('work_records'));
+    }
+    public function test_presence_poll_syncs_other_person_but_not_foreign_hidden_or_ghost(): void {
+        $this->presenceFixture();
+        DB::table('users')->insert([['id'=>3,'company_id'=>2,'department_id'=>3,'is_ghost'=>false],['id'=>4,'company_id'=>1,'department_id'=>1,'is_ghost'=>true],['id'=>5,'company_id'=>1,'department_id'=>1,'is_ghost'=>false]]);
+        foreach([2,3,4,5] as $id) UserPresenceStatus::create(['user_id'=>$id,'status'=>'meeting','status_source'=>'calendar','is_hidden'=>$id===5]);
+        $viewer=User::findOrFail(1);\Illuminate\Support\Facades\Auth::setUser($viewer);
+        $rows=app(\App\Http\Controllers\UserPresenceController::class)->index($this->request([],$viewer,1,'GET'))->getData(true);
+        self::assertSame('present',collect($rows)->firstWhere('id',2)['status']);self::assertSame('present',UserPresenceStatus::where('user_id',2)->first()->status);
+        foreach([3,4,5] as $id) self::assertSame('meeting',UserPresenceStatus::where('user_id',$id)->first()->status);
+    }
+    public function test_presence_manual_override_after_start_is_preserved_and_unmapped_event_does_not_hide_meeting(): void {
+        $this->presenceFixture();
+        DB::table('events')->insert([['user_id'=>1,'event_item_type_id'=>1,'starts_at'=>'2026-12-01 09:00:00','ends_at'=>'2026-12-01 11:00:00'],['user_id'=>1,'event_item_type_id'=>2,'starts_at'=>'2026-12-01 09:30:00','ends_at'=>'2026-12-01 12:00:00']]);
+        $this->presenceSync();self::assertSame('meeting',UserPresenceStatus::first()->status);
+        UserPresenceStatus::first()->update(['status'=>'left','status_source'=>'manual','status_changed_at'=>'2026-12-01 09:45:00']);$this->presenceSync();self::assertSame('left',UserPresenceStatus::first()->status);
+        Carbon::setTestNow('2026-12-01 11:00:00');$this->presenceSync();self::assertSame('left',UserPresenceStatus::first()->status);
+        UserPresenceStatus::first()->update(['status'=>'meeting','status_source'=>'calendar']);$this->presenceSync();self::assertSame('present',UserPresenceStatus::first()->status);
+    }
+    public function test_presence_proof_utc_and_newest_outing_use_resolved_jst_time(): void {
+        $this->presenceFixture();
+        DB::table('project_job_assignments')->insert(['id'=>77,'user_id'=>1,'project_job_id'=>1,'job_type'=>'proof']);
+        DB::table('events')->insert(['user_id'=>1,'event_item_type_id'=>1,'project_job_assignment_id'=>77,'starts_at'=>'2026-12-01 00:00:00','ends_at'=>'2026-12-01 02:00:00']);
+        $this->presenceSync();self::assertSame('meeting',UserPresenceStatus::first()->status);
+        UserPresenceStatus::first()->update(['status'=>'out','status_source'=>'manual','status_changed_at'=>'2026-12-01 09:30:00']);$this->presenceSync();self::assertSame('out',UserPresenceStatus::first()->status);
+        DB::table('events')->insert(['user_id'=>1,'event_item_type_id'=>3,'starts_at'=>'2026-12-01 09:45:00','ends_at'=>'2026-12-01 10:30:00']);$this->presenceSync();self::assertSame('calendar',UserPresenceStatus::first()->status_source);
+        Carbon::setTestNow('2026-12-01 10:30:00');$this->presenceSync();self::assertSame('meeting',UserPresenceStatus::first()->status);
+        Carbon::setTestNow('2026-12-01 11:00:00');$this->presenceSync();self::assertSame('present',UserPresenceStatus::first()->status);
+    }
     private function svc():PersonalAbsencePlans{return app(PersonalAbsencePlans::class);}
     private function actor(array $d=[]):User{return (new User)->forceFill($d+['id'=>1,'company_id'=>1,'department_id'=>1,'user_role'=>'superadmin']);}
     private function data(array $d=[]):array{return $d+['date'=>'2026-11-18','kind'=>'paid_leave','request_key'=>(string)Str::uuid()];}

@@ -30,6 +30,8 @@ import IrukaStatusModal from './IrukaStatusModal.vue';
 import useToasts from '@/Composables/useToasts';
 
 const { showToast } = useToasts();
+import { usePresenceRefresh } from '@/Composables/usePresenceRefresh';
+
 const authUser = inject('authUser', null);
 
 const currentStatus  = ref('left');
@@ -49,6 +51,8 @@ onMounted(async () => {
 onUnmounted(() => {
     window.removeEventListener('iruka:refresh', fetchSelf);
 });
+
+usePresenceRefresh(fetchSelf);
 
 async function fetchSelf() {
     try {

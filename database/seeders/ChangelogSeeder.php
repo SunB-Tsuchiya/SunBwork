@@ -157,6 +157,16 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'iruka-calendar-return-1') {
+            Changelog::updateOrCreate(['version' => 'iruka-calendar-return-1'], [
+                'title' => '会議・外出予定の終了後にイルカを在席へ更新',
+                'released_at' => '2026-12-01',
+                'summary' => '予定終了後の在席復帰と、PC・モバイルのイルカ表示の定期更新を整えました。',
+                'design_files' => ['z_instructions/IRUKA_CALENDAR_RETURN_PLAN1.md'],
+                'claude_notes' => '表示会社の対象者を予定一括読取後に同期。終了境界を排他化し、未対応種別の干渉を除外。JST解決・手動変更の優先・コメント/休暇投影を維持。ヘッダーは30秒pollとfocus/visibility復帰取得。勤務実績/日報/通知/DB構造変更なし。',
+                'body' => '<section class="cl-fix"><h3>イルカの予定連動</h3><p>会議や外出が終わり、次の対象予定がない場合は在席に戻ります。手動変更した状態は優先し、画面を開いたままでも定期的に表示を更新します。</p></section>',
+            ]);
+        }
         if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'department-absence-display-1') {
             Changelog::updateOrCreate(['version' => 'department-absence-display-1'], [
                 'title' => '部署の作業予定に休暇・遅刻・早退を表示',

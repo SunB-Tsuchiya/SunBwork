@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Diary;
-use App\Models\Event;
 use App\Models\IrukaStatusOrder;
 use App\Models\User;
 use App\Models\UserPresenceStatus;
@@ -20,7 +19,6 @@ use Inertia\Inertia;
 class UserPresenceController extends Controller
 {
     use \App\Http\Controllers\Concerns\ResolvesContextCompany;
-    use \App\Http\Controllers\Concerns\CalculatesEventTime;
     /**
      * モバイル向けステータス更新ページ（Inertia）
      */
@@ -56,9 +54,6 @@ class UserPresenceController extends Controller
     {
         $authUser = Auth::user();
 
-        // カレンダーイベントに基づいて自分のステータスを自動同期
-        $this->syncCalendarStatus($authUser);
-
         // SuperAdmin はコンテキスト会社のユーザーを表示。グローバル時は自社にフォールバック
         $presenceCompanyId = $authUser->isSuperAdmin()
             ? ($this->contextCompanyId() ?? $authUser->company_id)
@@ -69,6 +64,13 @@ class UserPresenceController extends Controller
             ->where('is_ghost', false)
             ->whereNull('ghost_owner_id')
             ->get();
+
+        try {
+            app(\App\Services\CalendarPresenceSync::class)->sync((int) $presenceCompanyId, $users);
+            $users->load('presenceStatus');
+        } catch (\Throwable $e) {
+            Log::warning('Calendar presence sync failed: '.$e->getMessage());
+        }
 
         $absenceStatuses = app(\App\Services\PersonalAbsencePlans::class)->presenceFor((int)$presenceCompanyId, $users->filter(fn($u)=>!($u->presenceStatus?->is_hidden??false)));
 
@@ -179,80 +181,6 @@ class UserPresenceController extends Controller
                    ])
                    ->values()
         );
-    }
-
-    /**
-     * カレンダーイベントに基づいてステータスを自動同期する（ポーリング毎）
-     */
-    private function syncCalendarStatus(User $user): void
-    {
-        try {
-            // events は proof=UTC / 通常=JST の混在保存。従来は event_item_type_id が付く
-            // イベント（会議・外出等）に proof が含まれないことを前提に JST 直接比較していたが、
-            // その前提が崩れると誤判定するため、時刻の解決自体を resolveJstCarbon() に委ねる。
-            // DB では ±9時間のバッファで絞り、現在時刻との判定は JST 変換後に行う。
-            $nowJST = Carbon::now('Asia/Tokyo');
-
-            $event = Event::where('user_id', $user->id)
-                ->whereNotNull('event_item_type_id')
-                ->where('starts_at', '<=', $nowJST->copy()->addHours(9)->format('Y-m-d H:i:s'))
-                ->where('ends_at', '>=', $nowJST->copy()->subHours(9)->format('Y-m-d H:i:s'))
-                ->with(['eventItemType', 'projectJobAssignment:id,job_type'])
-                ->orderByDesc('starts_at')
-                ->get()
-                ->first(function ($e) use ($nowJST) {
-                    $jstStart = $this->resolveJstCarbon($e, 'starts_at');
-                    $jstEnd   = $this->resolveJstCarbon($e, 'ends_at');
-                    return $jstStart && $jstEnd
-                        && $jstStart->lte($nowJST) && $jstEnd->gte($nowJST);
-                });
-
-            $presence = UserPresenceStatus::where('user_id', $user->id)->first();
-
-            if (!$event) {
-                // イベントなし → calendar設定のままなら在席に戻す
-                if ($presence && $presence->status_source === 'calendar') {
-                    $presence->update(['status' => 'present', 'status_source' => 'manual']);
-                }
-                return;
-            }
-
-            // この予定の開始後に手動でステータス変更していれば、それを優先し自動上書きしない
-            // (status_changed_at は手動変更時のみ更新される。updated_at は board 設定保存等でも
-            //  更新されてしまうため、手動変更の判定には使わない)
-            if (
-                $presence
-                && $presence->status_source === 'manual'
-                && $presence->status_changed_at
-                && $presence->status_changed_at->gte(Carbon::parse($event->starts_at))
-            ) {
-                return;
-            }
-
-            static $map = [
-                'conference'       => 'meeting',
-                'meeting_internal' => 'discussion',
-                'meeting_client'   => 'discussion',
-                'customer_visit'   => 'out',
-                'client_visit'     => 'client_reception',
-                'outing'           => 'out',
-            ];
-
-            $slug         = $event->eventItemType?->slug;
-            $targetStatus = $map[$slug] ?? null;
-
-            if (!$targetStatus) {
-                return;
-            }
-
-            // カレンダーイベントがある場合は常に更新（手動変更より優先）
-            UserPresenceStatus::updateOrCreate(
-                ['user_id' => $user->id],
-                ['status' => $targetStatus, 'status_source' => 'calendar', 'updated_by_id' => $user->id]
-            );
-        } catch (\Throwable $e) {
-            Log::warning("syncCalendarStatus failed for user {$user->id}: " . $e->getMessage());
-        }
     }
 
     /**

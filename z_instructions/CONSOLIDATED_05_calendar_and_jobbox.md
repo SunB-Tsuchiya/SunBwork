@@ -508,3 +508,6 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 部署の作業予定はPersonalAbsencePlans::departmentItemsから同社同部署のshow_schedule表示対象者の休暇を読取投影する。PersonalAbsencePlanの有休/午前休/午後休/遅刻/早退を表示日との時刻重複で抽出し、soft deleteは除外。休暇名と時間をタイムライン/担当者詳細へ表示し、キー/ハッシュやメモは公開しない。休暇itemsは稼働率・作業時間・結果・評価へ加算しない。個人入力のSuperAdmin限定と在席同期は維持。詳細archived/DEPARTMENT_ABSENCE_PLAN1参照。
 
 2026-12-01 本番1a688a5f0反映・利用者の依頼3項目（有休/半休の行と詳細表示、通常ジョブ維持）を成功確認済み。
+
+## 2026-12-01 イルカの予定終了
+/presenceは表示中会社の非ghost・非表示以外の対象者をCalendarPresenceSyncで同期する。対応種別の会議/外出を一括取得しresolveJstCarbonで開始<=現在<終了を判定。予定なしでcalendar状態なら在席へ戻す。予定開始後の手動状態は優先、コメントを保持し不要な更新を避ける。既存休暇投影は最後に適用。PC/モバイルヘッダーは30秒pollと画面復帰時に取得しunmountで解除する。画面を閉じた人も他の閲覧者の更新時に同期する。勤務実績/日報/通知は変更しない。詳細IRUKA_CALENDAR_RETURN_PLAN1。
