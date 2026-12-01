@@ -2611,3 +2611,6 @@ ssh -T silverlamb759@silverlamb759.sakura.ne.jp 'cd ~/SunBWork && git rev-parse 
 
 2026-12-01 本番配備完了: 利用者「本番反映してよいです」で提示済み2コマンドを承認。手順SHA256 2cf42d830391b1a53e90dbe5f3b1f8bb2d38d596082acb8383523857ddb930cd、固定元1a688a5f0→9d4e5df3bをff-only反映。PHP事前構文/固定差分/HEAD・既知未追跡7件保持、manifest887/ref1135欠落0・/members base、DEPLOY_OK/SSH exit0を確認。config/cache clearのみ、migration/Seeder/試験予定登録/勤務実績変更/通知送信なし。通常/presence取得時の予定同期は今回の承認機能として動く。実際の利用者状態はSSHで未参照。
 今回の利用者画面は未確認。次の1手: 画面再読込後、会議/外出終了と他の対象予定なしの条件で、イルカ/ボードが通常30秒以内に在席へ戻ることを確認。予定開始後の手動状態と適用中休暇が保護されることは合成確認済みで、実例がない画面まで成功扱いしない。既確認の部署休暇/交通費は反復不要。TODO4条件は保留。
+
+2026-12-01 完了（最新状態）: 利用者「成功」により直前の2項目（会議/外出終了後に続く対象予定がなければ通常30秒以内に在席へ戻る、画面を開いたまま自動表示更新）を確認。実装/関連回帰121件1245断言・最終13件112断言/実Vue/本番9d4e5df3b配備/依頼画面確認は完了。手動変更/休暇保護/他社境界/モバイル実画面までは今回の利用者成功へ拡張しない（合成・実Vueで確認済み範囲を維持）。変更履歴Seeder未実行。3資料をarchivedへ保管。次の1手はTODO繰り返しの未確認4条件へ戻る。成功済みイルカ/休暇/交通費画面は再試験不要。
+完了資料: archived/IRUKA_CALENDAR_RETURN_PLAN1.md・IRUKA_CALENDAR_RETURN_MANAGER1.md・IRUKA_CALENDAR_RETURN1_PROMPT.md。
