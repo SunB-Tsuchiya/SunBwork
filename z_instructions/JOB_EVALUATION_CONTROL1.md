@@ -2600,3 +2600,6 @@ ssh -T silverlamb759@silverlamb759.sakura.ne.jp 'cd ~/SunBWork && git rev-parse 
 本番12/1読取は1b3a24f09/main、追跡変更なし、既知未追跡7件。今回migration不要、Seeder未実行。次の1手は固定差分の配備手順承認後に反映し、部署予定の休暇表示だけ画面確認。TODO繰返し4条件は引続き未確認。
 
 2026-12-01 本番配備完了: 利用者が提示済み2コマンドに対し「本番に反映しましょう」と承認。手順SHA256 50771cd259810cd776abe2eb78baf16ac810ce952efc7381ef5e3a0cee245736、固定元1b3a24f09→1a688a5f0をff-only更新。PHP事前構文、HEAD/差分/既知未追跡7件保持、manifest887/ref1135欠落0・/members baseを確認、DEPLOY_OK/SSH exit0。config/cache clearのみ。DB書込/migration/Seeder/休暇登録変更/勤務実績変更/通知送信は未実行。今回の利用者画面は未確認。次の1手: 登録済み休暇の日を選び、部署予定の対象者行と詳細へ有休（終日）/午前休/午後休が表示され、通常ジョブも残ることを確認。登録操作や成功済み個人カレンダー/在席試験は不要。確認できない休暇種別は未確認として残す。TODO繰返し4条件は引続き保留。
+
+2026-12-01 完了（最新状態）: 利用者「成功です」により、直前の3項目すべて（部署の対象者行に有休/午前休/午後休、詳細モーダルで有休は終日/半休は登録時刻、通常ジョブ予定の維持）を確認。実装・関連回帰232件2416断言/実Vue3スクリプト・本番1a688a5f0配備・依頼した利用者画面確認は完了。遅刻/早退の実画面確認まで拡張しない（合成で確認済み）。DB/勤務実績/作業評価/登録公開権限は変更なし。Seeder未実行。3資料をarchivedへ保管。次の1手は保留中TODO繰返しの未確認4条件へ戻る。今回の成功済み画面は再依頼しない。
+完了資料: archived/DEPARTMENT_ABSENCE_PLAN1.md・DEPARTMENT_ABSENCE_MANAGER1.md・DEPARTMENT_ABSENCE1_PROMPT.md。

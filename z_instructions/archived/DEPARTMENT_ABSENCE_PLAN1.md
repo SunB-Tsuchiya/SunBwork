@@ -8,3 +8,5 @@ DepartmentWorkController::indexはevents/personal_work_entriesのみを投影し
 ## 対象と検証
 DepartmentWorkController、必要なら読取投影サービス、DepartmentWorkBoard、合成Integration/実Vue検証、変更履歴コードと統合05、本3資料/CONTROL。SQLite memoryのfixtureだけで3休暇と時刻、会社部署と表示対象設定、削除/別日、通常ジョブとの共存、稼働率・評価不変を確認。/members buildと資産整合を確認し、正確なSSH手順承認後のみ配備。migration/Seeder/実予定の登録や変更は行わない。
 次は具体設計の確認後に実装。
+
+2026-12-01 完了（最新状態）: 利用者「成功です」により、直前の3項目すべて（部署の対象者行に有休/午前休/午後休、詳細モーダルで有休は終日/半休は登録時刻、通常ジョブ予定の維持）を確認。実装・関連回帰232件2416断言/実Vue3スクリプト・本番1a688a5f0配備・依頼した利用者画面確認は完了。遅刻/早退の実画面確認まで拡張しない（合成で確認済み）。DB/勤務実績/作業評価/登録公開権限は変更なし。Seeder未実行。3資料をarchivedへ保管。次の1手は保留中TODO繰返しの未確認4条件へ戻る。今回の成功済み画面は再依頼しない。

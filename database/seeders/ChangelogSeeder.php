@@ -162,7 +162,7 @@ class ChangelogSeeder extends Seeder
                 'title' => '部署の作業予定に休暇・遅刻・早退を表示',
                 'released_at' => '2026-12-01',
                 'summary' => '登録済みの有休・午前休・午後休などを、部署のタイムラインと詳細に表示します。',
-                'design_files' => ['z_instructions/DEPARTMENT_ABSENCE_PLAN1.md'],
+                'design_files' => ['z_instructions/archived/DEPARTMENT_ABSENCE_PLAN1.md'],
                 'claude_notes' => '認可済みの同社同部署・show_schedule対象者のみ、削除されていない休暇予定を一括読取投影。稼働率・作業集計・評価・勤務実績・在席同期・入力公開権限は変更しない。DB/migrationなし。',
                 'body' => '<section class="cl-fix"><h3>部署の作業予定</h3><p>有休・午前休・午後休・遅刻・早退を予定として確認できます。休暇は作業実績へ加算しません。</p></section>',
             ]);
