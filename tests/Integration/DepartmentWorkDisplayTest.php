@@ -24,9 +24,50 @@ class DepartmentWorkDisplayTest extends UnifiedMyJobCreateTest
         parent::setUp();
         Schema::table('users',function(Blueprint $t){ $t->integer('ghost_owner_id')->nullable(); $t->string('employment_type')->nullable(); $t->integer('sort_order')->default(0); $t->integer('assignment_id')->nullable(); });
         foreach (['assignments','user_settings','user_employment_settings'] as $table) Schema::create($table,function(Blueprint $t){$t->id();$t->integer('user_id')->nullable();$t->string('code')->nullable();$t->string('name')->nullable();});
+        Schema::create('worktypes', fn (Blueprint $t) => $t->id());
         Schema::create('work_records',function(Blueprint $t){$t->id();$t->integer('user_id');$t->date('date');$t->string('start_time')->nullable();$t->string('end_time')->nullable();});
         Schema::create('schedule_attendees',function(Blueprint $t){$t->id();$t->integer('event_id');$t->integer('user_id');$t->string('status');});
         (require dirname(__DIR__,2).'/database/migrations/2026_11_16_120001_create_department_work_display_settings.php')->up();
+    }
+    public function test_department_absences_are_read_only_scoped_and_do_not_enter_occupancy(): void
+    {
+        (require dirname(__DIR__,2).'/database/migrations/2026_11_18_120001_create_personal_absence_plans.php')->up();
+        $insert = function (int $user, string $kind, string $from, string $to, array $extra = []) {
+            return DB::table('personal_absence_plans')->insertGetId($extra + [
+                'company_id'=>1,'user_id'=>$user,'date'=>substr($from,0,10),'kind'=>$kind,
+                'starts_at'=>$from,'ends_at'=>$to,'request_key'=>(string) \Illuminate\Support\Str::uuid(),
+                'request_hash'=>str_repeat('a',64),'version'=>1,
+            ]);
+        };
+        foreach (['paid_leave'=>['00:00','23:59'],'half_am'=>['09:00','12:00'],'half_pm'=>['13:00','18:00'],'late'=>['09:00','10:00'],'early_leave'=>['17:00','18:00']] as $kind=>$times) {
+            $insert(1,$kind,'2026-12-01 '.$times[0].':00','2026-12-01 '.$times[1].':00');
+        }
+        $insert(2,'paid_leave','2026-12-01 00:00:00','2026-12-02 00:00:00');
+        $insert(1,'paid_leave','2026-12-02 00:00:00','2026-12-03 00:00:00');
+        $insert(1,'paid_leave','2026-12-01 00:00:00','2026-12-02 00:00:00',['company_id'=>2]);
+        $insert(1,'paid_leave','2026-12-01 00:00:00','2026-12-02 00:00:00',['deleted_at'=>'2026-11-30 12:00:00']);
+        DB::table('users')->insert([['id'=>3,'company_id'=>2,'department_id'=>3],['id'=>4,'company_id'=>1,'department_id'=>2]]);
+        $insert(3,'paid_leave','2026-12-01 00:00:00','2026-12-02 00:00:00',['company_id'=>2]);
+        $insert(4,'paid_leave','2026-12-01 00:00:00','2026-12-02 00:00:00');
+        $schedule=$this->createMock(PersonalWorkSchedule::class);
+        $schedule->method('canViewDepartmentWork')->willReturn(true);
+        $schedule->method('eventsForUsers')->willReturn(collect());
+        $schedule->method('occupancy')->willReturnCallback(function ($user,$date,$events,$entries) {
+            self::assertCount(0,$events); self::assertCount(0,$entries);
+            return ['stage'=>'unknown','percent'=>null];
+        });
+        $holidays=$this->createMock(ClerkCalendarHolidays::class);$holidays->method('forCompany')->willReturn([]);app()->instance(ClerkCalendarHolidays::class,$holidays);
+        $controller=new DepartmentWorkController($schedule,$this->createMock(WorkloadTrialAnalysis::class));
+        $data=$controller->index($this->request(['date'=>'2026-12-01']))->getData(true);
+        self::assertSame([1,2],array_column($data['people'],'id'));
+        $person=$data['people'][0];self::assertCount(5,$person['items']);self::assertSame([], $person['results']);
+        self::assertSame(['paid_leave','half_am','late','half_pm','early_leave'],array_column($person['items'],'absence_kind'));
+        self::assertSame('有休（予定）',$person['items'][0]['title']);self::assertSame('2026-12-01 09:00',$person['items'][1]['starts_at']);
+        self::assertNull($person['items'][0]['actual_minutes']);self::assertArrayNotHasKey('request_key',$person['items'][0]);
+        self::assertCount(1,$data['people'][1]['items']);
+        $this->change(2,false,true);
+        $data=$controller->index($this->request(['date'=>'2026-12-01']))->getData(true);
+        self::assertSame([1],array_column($data['people'],'id'));self::assertCount(5,$data['people'][0]['items']);
     }
     private function actor(string $role='admin',int $company=1): User { return (new User)->forceFill(['id'=>1,'company_id'=>$company,'department_id'=>1,'user_role'=>$role]); }
     private function settings(): DepartmentWorkDisplaySettings { return new DepartmentWorkDisplaySettings; }

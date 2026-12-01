@@ -73,6 +73,28 @@ class PersonalAbsencePlans
         $this->authorize($u,$context);$v=Validator::make($input,['version'=>['required','integer','min:1']])->validate()['version'];
         DB::transaction(function()use($u,$id,$v){User::whereKey($u->id)->lockForUpdate()->firstOrFail();$p=PersonalAbsencePlan::forOwner($u)->whereKey($id)->lockForUpdate()->firstOrFail();abort_unless($p->version===(int)$v,409,'ほかの画面で更新されています。再読み込みしてください。');$p->delete();},3);
     }
+    /** Read-only department projection; never feeds work totals or presence mutations. */
+    public function departmentItems(User $viewer, Collection $visibleUsers, string $date): Collection
+    {
+        $ids = $visibleUsers->filter(fn ($user) => (int) $user->company_id === (int) $viewer->company_id
+            && (int) $user->department_id === (int) $viewer->department_id)->pluck('id');
+        if ($ids->isEmpty() || !Schema::hasTable('personal_absence_plans')) return collect();
+        $start = Carbon::parse($date, 'Asia/Tokyo')->startOfDay();
+        return PersonalAbsencePlan::where('company_id', $viewer->company_id)->whereIn('user_id', $ids)
+            ->where('starts_at', '<', $start->copy()->addDay()->format('Y-m-d H:i:s'))
+            ->where('ends_at', '>', $start->format('Y-m-d H:i:s'))
+            ->whereIn('kind', array_keys(self::KINDS))->orderBy('starts_at')->orderBy('id')->get()
+            ->groupBy('user_id')->map(fn ($plans) => $plans->map(fn ($plan) => [
+                'id' => $plan->id, 'source' => 'absence_plan', 'kind' => 'absence_plan',
+                'title' => self::KINDS[$plan->kind].'（予定）',
+                'starts_at' => substr($plan->starts_at, 0, 16), 'ends_at' => substr($plan->ends_at, 0, 16),
+                'absence_kind' => $plan->kind, 'private' => false, 'own' => (int) $plan->user_id === (int) $viewer->id,
+                'is_own' => true, '_custom_color' => '#be185d',
+                'work_category' => null, 'activity_type' => null, 'result_note' => null,
+                'actual_quantity' => null, 'actual_unit' => null, 'actual_minutes' => null,
+            ])->values());
+    }
+
     /** Read-only projection for every visible user in the requested company, not just the viewer. */
     public function presenceFor(int $company,Collection $users):array {
         if($users->isEmpty()||!Schema::hasTable('personal_absence_plans'))return [];

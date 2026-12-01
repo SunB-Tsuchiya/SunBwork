@@ -127,7 +127,8 @@ class DepartmentWorkController extends Controller
             }
         }
 
-        $people = $users->map(function (User $user) use ($viewer, $date, $entries, $eventByUser, $accepted, $progressAssignmentIds) {
+        $absences = app(\App\Services\PersonalAbsencePlans::class)->departmentItems($viewer, $users, $date);
+        $people = $users->map(function (User $user) use ($viewer, $date, $entries, $eventByUser, $accepted, $progressAssignmentIds, $absences) {
             $personEvents = $eventByUser->get($user->id, collect())->unique('id')->values();
             $allEntries = $entries->get($user->id, collect());
             $personEntries = $allEntries->whereNull('source_event_id');
@@ -140,6 +141,7 @@ class DepartmentWorkController extends Controller
                 in_array((int) $event->project_job_assignment_id, $progressAssignmentIds, true)
             ))
                 ->concat($personEntries->map(fn ($entry) => $this->schedule->entryForViewer($entry, $viewer, $window)))
+                ->concat($absences->get($user->id, collect()))
                 ->values();
             $results = $items->filter(fn ($item) => ! $item['private'] && filled($item['result_note']));
             $summary = $results->groupBy('work_category')->map(fn ($group) => [
