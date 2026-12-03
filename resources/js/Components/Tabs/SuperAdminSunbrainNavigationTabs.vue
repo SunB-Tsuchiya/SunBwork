@@ -20,7 +20,6 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'superadmin.dashboard', matches: ['superadmin.dashboard'] },
     { key: 'work_hub_preview', group: null, label: '仕事・案件（試用）', route: 'user.myjobbox.index', matches: ['user.myjobbox.'], visible: canAccessWorkHubPreview.value },
-    { key: 'weekly_schedule', group: null, label: '週間スケジュール', route: 'superadmin.weekly_schedule.index', matches: ['superadmin.weekly_schedule.'], visible: page.props.auth?.canAccessWeeklySchedule === true },
 
     { key: 'companies', group: 'people', label: '会社の追加と管理', route: 'superadmin.companies.index', matches: ['superadmin.companies.'] },
     { key: 'company_groups', group: 'people', label: 'グループ会社設定', route: 'super-admin.company-groups.index', matches: ['super-admin.company-groups.'] },

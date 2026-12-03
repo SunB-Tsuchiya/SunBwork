@@ -7,7 +7,6 @@ const props = defineProps({
 });
 
 const page = usePage();
-const canAccessWeeklySchedule = computed(() => Boolean(page.props.auth?.canAccessWeeklySchedule));
 const isDiaryManager = computed(() => page.props.auth?.isDiaryManager ?? false);
 const canAccessSalesAnalysis = computed(() => page.props.auth?.canAccessSalesAnalysis ?? false);
 
@@ -50,7 +49,6 @@ const tabs = computed(() => [
         label: '売上分析',
         condition: canAccessSalesAnalysis.value && typeof route === 'function' && route().has('clerk.sales_analysis.dashboard'),
     },
-    { key: 'weekly_schedule', href: tryRoute('clerk.weekly_schedule.index'), label: '週間スケジュール', condition: canAccessWeeklySchedule.value },
 ].filter(t => t.condition !== false && t.href && showTab(t.key)));
 
 function onMobileSelect(e) {
@@ -118,13 +116,6 @@ function onMobileSelect(e) {
                 :class="tab('sales_analysis')"
             >
                 売上分析
-            </Link>
-            <Link
-                v-if="canAccessWeeklySchedule && typeof route === 'function' && route().has('clerk.weekly_schedule.index')"
-                :href="route('clerk.weekly_schedule.index')"
-                :class="tab('weekly_schedule')"
-            >
-                週間スケジュール
             </Link>
         </nav>
     </div>

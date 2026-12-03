@@ -3,7 +3,6 @@ import { computed } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 
 const page = usePage();
-const canAccessWeeklySchedule = computed(() => Boolean(page.props.auth?.canAccessWeeklySchedule));
 const isDiaryManager = computed(() => page.props.auth?.isDiaryManager ?? false);
 
 const props = defineProps({
@@ -37,7 +36,6 @@ const tabs = computed(() => [
     { key: 'team', href: tryRoute('proof_coordinator.team.index'), label: '校正チーム管理' },
     { key: 'dispatchers', href: tryRoute('proof_coordinator.dispatchers.index'), label: '単発派遣管理' },
     { key: 'diaries', href: tryRoute('diary_manager.diaryinteractions.index'), label: '日報管理', condition: isDiaryManager.value },
-    { key: 'weekly_schedule', href: tryRoute('proof_coordinator.weekly_schedule.index'), label: '週間スケジュール', condition: canAccessWeeklySchedule.value },
 ].filter(t => t.condition !== false && t.href));
 
 function onMobileSelect(e) {
@@ -102,13 +100,6 @@ function onMobileSelect(e) {
                 :class="tab('diaries')"
             >
                 日報管理
-            </Link>
-            <Link
-                v-if="canAccessWeeklySchedule && typeof route === 'function' && route().has('proof_coordinator.weekly_schedule.index')"
-                :href="route('proof_coordinator.weekly_schedule.index')"
-                :class="tab('weekly_schedule')"
-            >
-                週間スケジュール
             </Link>
         </nav>
     </div>

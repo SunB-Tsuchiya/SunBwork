@@ -63,7 +63,7 @@ $registerTransportManageRoutes = function () {
 
 // デザイナー用ポートフォリオ（SB専用。z_instructions/PORTFOLIO_PLAN1.md）。各ロールのグループ内で呼ぶ
 $registerPortfolioRoutes = require __DIR__ . '/portfolio.php';
-// 週間スケジュール（情報出版）。各ロールのグループ内で呼ぶ（WSCHED_PLAN1.md）
+// 週間スケジュール（情報出版）。ユーザーエリアのみ（WSCHED_PLAN1.md）
 $registerWeeklyScheduleRoutes = require __DIR__ . '/weekly_schedule.php';
 
 $registerSalesAnalysisRoutes = function () {
@@ -605,8 +605,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'admin'])
     ->prefix('admin')
     ->name('admin.')
-    ->group(function () use ($registerSalesAnalysisRoutes, $registerPortfolioRoutes, $registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () use ($registerSalesAnalysisRoutes, $registerPortfolioRoutes) {
         // Ziggy用: 明示的にadmin.dashboardルートを追加
         Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
 
@@ -771,8 +770,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'superadmin'])
     ->prefix('superadmin')
     ->name('superadmin.')
-    ->group(function () use ($registerSalesAnalysisRoutes, $registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () use ($registerSalesAnalysisRoutes) {
         // Ziggy用: 明示的にsuperadmin.dashboardルートを追加
         Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
 
@@ -866,8 +864,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'leader', 'deny_general'])
     ->prefix('leader')
     ->name('leader.')
-    ->group(function () use ($registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () {
         Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
         // クライアント管理（Leader用）
         Route::get('clients/csv/upload', [App\Http\Controllers\ClientController::class, 'csvUpload'])->name('clients.csv.upload');
@@ -978,8 +975,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'clerk'])
     ->prefix('clerk')
     ->name('clerk.')
-    ->group(function () use ($registerSalesAnalysisRoutes, $registerTransportManageRoutes, $registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () use ($registerSalesAnalysisRoutes, $registerTransportManageRoutes) {
         Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
 
         // 申請ハブ（両社共通。交通費、サンエー印刷の総務は年末調整などの申請の種類も）
@@ -1064,8 +1060,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified']
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'coordinator', 'deny_general'])
     ->prefix('coordinator')
     ->name('coordinator.')
-    ->group(function () use ($registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () {
         Route::get('/dashboard', [App\Http\Controllers\DashboardController::class, 'index'])->name('dashboard');
 
         // MGinbon（銀本制作進行管理）
@@ -1466,8 +1461,7 @@ Route::get('/debug/create', function () {
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'company_type:sunbrain', 'proof_coordinator'])
     ->prefix('proof-coordinator')
     ->name('proof_coordinator.')
-    ->group(function () use ($registerWeeklyScheduleRoutes) {
-        $registerWeeklyScheduleRoutes();
+    ->group(function () {
         Route::get('dashboard', [\App\Http\Controllers\ProofCoordinator\ProofRequestController::class, 'dashboard'])->name('dashboard');
         Route::get('inbox', [\App\Http\Controllers\ProofCoordinator\ProofRequestController::class, 'inbox'])->name('inbox');
         Route::get('inbox/{proofRequest}/assign', [\App\Http\Controllers\ProofCoordinator\ProofRequestController::class, 'assignPage'])->name('inbox.assign_page');

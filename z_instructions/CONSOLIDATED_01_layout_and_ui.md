@@ -425,8 +425,8 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 ## 週間スケジュール（情報出版・SB専用・2026-12-03）
 
 - 設計書: `WSCHED_PLAN1.md` / 進捗: `WSCHED_MANAGER1.md`。画面は `Pages/WeeklySchedule/Index.vue`（`AppLayout :fluid="true"`）。
-- ルートは portfolio と同じく**ロール別グループ内**で `routes/weekly_schedule.php` のクロージャを呼ぶ（`user./coordinator./leader./clerk./proof_coordinator./admin./superadmin.weekly_schedule.*`）。接頭辞なしだと全員が User ナビになる。画面内リンクはコントローラーが渡す `routePrefix` で組み立てる。ナビの「選択中」は `getTopTabActive()` の `.weekly_schedule.` 分岐（キー `weekly_schedule`）。
-- タブは各ロールの `*NavigationTabs.vue` に追加済み（User/Coordinator は「設定」の直前、それ以外は末尾）。表示条件は共有 prop `auth.canAccessWeeklySchedule`（`WeeklyScheduleAccess::canView`）。
+- ルートは **ユーザーエリアのみ**（`user.weekly_schedule.*`。2026-12-03 ユーザー指示「誰もがユーザーは使えるから」）。`routes/weekly_schedule.php` のクロージャを `user.` グループ内で呼ぶ。他ロールのナビ・ルートは作らない（必要になったら、portfolio と同じくロール別グループ内で呼ぶ）。画面内リンクはコントローラーが渡す `routePrefix` で組み立てる。ナビの「選択中」は `getTopTabActive()` の `.weekly_schedule.` 分岐（キー `weekly_schedule`）。
+- タブは **User ナビ（`UserNavigationTabs.vue`）のみ**、「設定」の直前。表示条件は共有 prop `auth.canAccessWeeklySchedule`（`WeeklyScheduleAccess::canView`）。
 - **閲覧モード**（Excel 風の罫線表・担当者は rowspan）と**編集モード**（担当者ごとの見出し行＋入力行）を同じページで切り替える。編集は項目を離れたとき（blur）に変わった項目だけ PUT する（行単位 last-write-wins）。品目・クライアント・営業は `SuggestInput.vue`（候補＋自由入力）。手入力で品目・クライアントの文字が変わったら案件・クライアントとの紐づけは外す。
 - 並べ替えは sortablejs。**tbody ごとに1担当者**。見出し行・「＋行を追加」行は draggable ではないため、インデックスは `oldDraggableIndex` / `newDraggableIndex` を使い、`revertDom` は draggable 行だけで元の位置を求める（`Manage.vue` の `revertDom` と違い、全子要素が draggable ではない）。
 - **印刷ページ（`Print.vue`）は AppLayout を使わない独立レイアウト**（Portfolio/View と同じ例外）。`@page { size: A4 portrait; margin: 8mm }`、表幅 194mm、チームごとに `break-after: page`。`GET …/print?team=all|{id}&week=` を別タブで開いて自動で `window.print()`。

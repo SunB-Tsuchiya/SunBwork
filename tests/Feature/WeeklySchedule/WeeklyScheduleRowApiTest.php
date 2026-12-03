@@ -128,9 +128,9 @@ class WeeklyScheduleRowApiTest extends TestCase
         $admin = User::factory()->create(['user_role' => 'admin', 'company_id' => $this->company->id])->fresh();
         $row = $this->row($this->member());
 
-        $this->actingAs($admin)->get(route('admin.weekly_schedule.index'))->assertOk();
-        $this->actingAs($admin)->putJson(route('admin.weekly_schedule.rows.update', ['row' => $row->id]), ['note' => 'x'])->assertForbidden();
-        $this->actingAs($admin)->deleteJson(route('admin.weekly_schedule.rows.destroy', ['row' => $row->id]))->assertForbidden();
+        $this->actingAs($admin)->get(route('user.weekly_schedule.index'))->assertOk();
+        $this->actingAs($admin)->putJson(route('user.weekly_schedule.rows.update', ['row' => $row->id]), ['note' => 'x'])->assertForbidden();
+        $this->actingAs($admin)->deleteJson(route('user.weekly_schedule.rows.destroy', ['row' => $row->id]))->assertForbidden();
     }
 
     public function test_候補はクライアントと営業が出る(): void

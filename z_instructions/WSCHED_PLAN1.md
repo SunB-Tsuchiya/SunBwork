@@ -58,7 +58,7 @@ index: `(company_id, team_id, week_start)`
 - 共有 Inertia prop: `auth.canAccessWeeklySchedule`（`HandleInertiaRequests`）。
 
 ## 6. 画面
-- ルート: `routes/weekly_schedule.php` のクロージャを**ロール別ルートグループ内**で呼ぶ（portfolio と同じ方式。`user.` / `coordinator.` / `leader.` / `clerk.` / `admin.` / `superadmin.weekly_schedule.*`。接頭辞なしだと全員が User ナビになる）。
+- ルート: `routes/weekly_schedule.php` のクロージャを **ユーザーエリア（`user.weekly_schedule.*`）のみ**で呼ぶ（2026-12-03 変更: 誰もがユーザーは使えるため、他ロールのナビ・ルートは作らない）。
 - ページ: `Pages/WeeklySchedule/Index.vue`（AppLayout `:fluid="true"`）／`Pages/WeeklySchedule/Print.vue`（印刷用。`team=all|{id}`、読み込み後 `window.print()`）。
 - **閲覧モード**: Excel 風（罫線・細字・★・備考の改行保持）。担当者ごとに塊で表示し、先頭行のみ担当者名。右端に「最終更新 12/3 10:20 平賀」。
 - **編集モード**: 行ごとの入力。品目はオートコンプリート、「＋行を追加」、行コピー、削除、ドラッグ並べ替え（sortablejs。portfolio `Manage.vue` の `revertDom` 方式）。保存は行ごと（変更→フォーカス離脱で保存し toast）。

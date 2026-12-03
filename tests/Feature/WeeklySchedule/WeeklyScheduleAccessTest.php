@@ -195,7 +195,7 @@ class WeeklyScheduleAccessTest extends TestCase
         $this->assertFalse(Access::canView($admin));
         $this->assertTrue(Access::canView($super));
         $this->actingAs($member)->get(route('user.weekly_schedule.index'))->assertForbidden();
-        $this->actingAs($super)->get(route('superadmin.weekly_schedule.index'))->assertOk();
+        $this->actingAs($super)->get(route('user.weekly_schedule.index'))->assertOk();
         // タブ表示用の共有 prop も SuperAdmin だけ true
         $this->actingAs($member)->get(route('user.dashboard'))->assertInertia(fn ($p) => $p->where('auth.canAccessWeeklySchedule', false));
     }

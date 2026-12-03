@@ -17,7 +17,6 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'coordinator.dashboard' },
     { key: 'diaries', group: null, label: '日報閲覧', route: 'diary_manager.diaryinteractions.index', visible: page.props.auth?.isDiaryManager === true },
-    { key: 'weekly_schedule', group: null, label: '週間スケジュール', route: 'coordinator.weekly_schedule.index', prefix: 'coordinator.weekly_schedule.', visible: page.props.auth?.canAccessWeeklySchedule === true },
 
     { key: 'projects', group: 'projects', label: '案件一覧', route: 'coordinator.project_jobs.index', prefix: 'coordinator.project_jobs.' },
     { key: 'broad_projects', group: 'projects', label: '大まかな案件の整理', route: 'coordinator.broad_projects.index', prefix: 'coordinator.broad_projects.', visible: page.props.auth?.canManageCoordinatorBroadProjects === true },

@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Route;
 |
 | ⚠️ AppLayout はルート名の接頭辞（user. / coordinator. / …）でロール別ナビを決める。
 |    接頭辞なしだと全員が「ユーザー」のナビになるため、portfolio.php と同じく、
-|    各ロールのルートグループの中でこのクロージャを呼び、`{ロール}.weekly_schedule.*` の名前で登録する。
+|    ロール別の登録が必要なら、各ロールのルートグループの中でこのクロージャを呼ぶ。
+|    現状（2026-12-03 ユーザー指示）はユーザーエリアのみ（`user.weekly_schedule.*`）。誰もがユーザーエリアを使えるため。
 |    権限判定は WeeklyScheduleAccess（コントローラー内で必ず通す）。サンエー印刷は deny_general で除外。
 */
 return function () {
