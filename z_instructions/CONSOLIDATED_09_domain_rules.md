@@ -911,3 +911,14 @@ class MyNSystemTest extends TestCase
 2026-11-27追補: 新規申請日はJST操作日（対象月内）へ自動設定し、手動指定時はbilling_date_manualで保持。「今日に自動設定」で自動に戻せる。既存日付は保護。申請confirmに日付を表示。
 
 2026-11-27 運賃照合表示: match/diff/none・unverified/skipは排他的に表示。via_usedの区間内訳は状態分岐と独立させる。一致した直接経路を未登録と併記しない。計算や運賃DBは変更しない。
+
+## 週間スケジュール（情報出版・2026-12-03）
+
+- **対象チーム**: `weekly_schedule_teams`（鈴木チーム/矢山チーム/土屋チーム。`WeeklyScheduleTeamSeeder` がチーム名で登録）。メンバーは既存の `teams` / `team_user`。担当候補は**正社員・契約社員のみ**（派遣・外注は出さない）。並びは `users.sort_order`（0 は末尾）、同一担当内は `weekly_schedule_rows.sort_order`。
+- **権限（`App\Services\WeeklySchedule\WeeklyScheduleAccess` に集約。画面の出し分けだけに頼らず、コントローラーで必ず通す）**
+  - 閲覧: 情報出版の正社員・契約社員／SB の Admin／SuperAdmin（サンエー印刷は不可）。3チームすべて閲覧可。
+  - 編集: メンバー＝**自分が担当の行だけ**（追加は担当＝自分固定）／チームのリーダー・サブリーダー＝自チーム全行（担当の付け替え可）／情報出版（部署チーム）のリーダー・サブリーダー＝3チーム全行／SuperAdmin＝全て／**Admin は閲覧のみ**。
+- **案件との連携**: 品目の候補は `ProjectJob`（会社で絞り込み）。選ぶとクライアント・営業・頁数が入り `project_job_id` / `client_id` を保存。無い場合は自由入力（紐づけなし）。「更新済」列は作らず、行の `updated_at` / `updated_by` を最終更新として表示。
+- **前週からコピー**: 直前に行があった週から、その人が編集できる行のうち未登録のもの（担当＋クライアント＋品目が同じ行は重複させない）を、備考ごとコピー。現在の担当候補にいない人の行はコピーしない。
+- **Excel 取り込み**: `php artisan weekly-schedule:import {rows.json} --map={mapping.json} --week=YYYY-MM-DD [--dry-run]`。Excel のファイル区分は無視し、**担当者の所属チーム**で振り分ける。既に行がある週・チームには取り込まない。抽出スクリプトは `z_instructions/wsched_import/extract.py`。抽出結果の JSON と担当者の対応表（`mapping.json`）は社内情報のため **Git に載せない**（`.gitignore` 済み。さくらへは scp で直接送る）。
+- **テスト**: `tests/Feature/WeeklySchedule/*`（権限・行 API・前週コピー・印刷・取り込み）。テスト用 DB（`sunbwork_testing`）に migrate が必要。

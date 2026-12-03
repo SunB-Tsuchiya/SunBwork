@@ -253,6 +253,8 @@ class HandleInertiaRequests extends Middleware
                 })(),
                 // ポートフォリオ機能へのアクセス権（SB専用。SuperAdmin・SBのAdminは常時可、他は個人許可がオンの場合のみ。サンエー印刷は不可）
                 'canAccessPortfolio' => $request->user() ? \App\Services\Portfolio\PortfolioAccess::canUse($request->user()) : false,
+                // 週間スケジュール（情報出版）のタブを出すか
+                'canAccessWeeklySchedule' => $request->user() ? \App\Services\WeeklySchedule\WeeklyScheduleAccess::canView($request->user()) : false,
                 'canAccessWorkRecordTrial' => $request->user()?->isSuperAdmin()
                     && app(PersonalWorkSchedule::class)->available($request->user()),
                 'canViewDepartmentWork' => $request->user() && $contextCompany

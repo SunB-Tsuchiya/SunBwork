@@ -22,6 +22,7 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'admin.dashboard', matches: ['admin.dashboard'] },
     { key: 'diaries', group: null, label: '日報閲覧', route: 'admin.diaryinteractions.index', matches: ['admin.diaryinteractions.', 'admin.diaries.'], visible: can('diary_management') },
+    { key: 'weekly_schedule', group: null, label: '週間スケジュール', route: 'admin.weekly_schedule.index', matches: ['admin.weekly_schedule.'], visible: page.props.auth?.canAccessWeeklySchedule === true },
 
     { key: 'companies', group: 'people', label: '会社管理', route: 'admin.companies.index', matches: ['admin.companies.'], visible: can('company_management') },
     { key: 'users', group: 'people', label: 'ユーザー管理', route: 'admin.users.index', matches: ['admin.users.'], visible: can('user_management') },

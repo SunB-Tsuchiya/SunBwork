@@ -421,3 +421,13 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 交通費入力は「申請日（申請書に記載する日付）」を対象月内の日付から選択する。未来の月末日も選択可。自動保存・通常保存・再申請で保持し、PDF/Excelと管理画面にも同じ日付を使う。送信日時と履歴は実際の操作時刻で別管理。通常保存は進行中の自動保存完了を待つ。最終営業日（土日祝を除く）までと案内するが、TransportDeadlineの暦月末ロックは変更しない。既存データの一括修正、休日の選択禁止、権限追加はしない。
 
 2026-11-27追補: 新規申請日はJST操作日（対象月内）へ自動設定し、手動指定時はbilling_date_manualで保持。「今日に自動設定」で自動に戻せる。既存日付は保護。申請confirmに日付を表示。
+
+## 週間スケジュール（情報出版・SB専用・2026-12-03）
+
+- 設計書: `WSCHED_PLAN1.md` / 進捗: `WSCHED_MANAGER1.md`。画面は `Pages/WeeklySchedule/Index.vue`（`AppLayout :fluid="true"`）。
+- ルートは portfolio と同じく**ロール別グループ内**で `routes/weekly_schedule.php` のクロージャを呼ぶ（`user./coordinator./leader./clerk./proof_coordinator./admin./superadmin.weekly_schedule.*`）。接頭辞なしだと全員が User ナビになる。画面内リンクはコントローラーが渡す `routePrefix` で組み立てる。ナビの「選択中」は `getTopTabActive()` の `.weekly_schedule.` 分岐（キー `weekly_schedule`）。
+- タブは各ロールの `*NavigationTabs.vue` に追加済み（User/Coordinator は「設定」の直前、それ以外は末尾）。表示条件は共有 prop `auth.canAccessWeeklySchedule`（`WeeklyScheduleAccess::canView`）。
+- **閲覧モード**（Excel 風の罫線表・担当者は rowspan）と**編集モード**（担当者ごとの見出し行＋入力行）を同じページで切り替える。編集は項目を離れたとき（blur）に変わった項目だけ PUT する（行単位 last-write-wins）。品目・クライアント・営業は `SuggestInput.vue`（候補＋自由入力）。手入力で品目・クライアントの文字が変わったら案件・クライアントとの紐づけは外す。
+- 並べ替えは sortablejs。**tbody ごとに1担当者**。見出し行・「＋行を追加」行は draggable ではないため、インデックスは `oldDraggableIndex` / `newDraggableIndex` を使い、`revertDom` は draggable 行だけで元の位置を求める（`Manage.vue` の `revertDom` と違い、全子要素が draggable ではない）。
+- **印刷ページ（`Print.vue`）は AppLayout を使わない独立レイアウト**（Portfolio/View と同じ例外）。`@page { size: A4 portrait; margin: 8mm }`、表幅 194mm、チームごとに `break-after: page`。`GET …/print?team=all|{id}&week=` を別タブで開いて自動で `window.print()`。
+- 週は**月曜起点**（`week_start`、cast は `'date:Y-m-d'`）。Vue の日付表示は `Date` に 'YYYY-MM-DD' 文字列を渡さず、`split('-')` で分解して使う（UTC 解釈による 1 日ずれ防止）。

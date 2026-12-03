@@ -20,6 +20,7 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'leader.dashboard', matches: ['leader.dashboard'] },
     { key: 'diaries', group: null, label: '日報閲覧', route: 'leader.diaryinteractions.index', matches: ['leader.diaryinteractions.'], visible: can('diary_management') },
+    { key: 'weekly_schedule', group: null, label: '週間スケジュール', route: 'leader.weekly_schedule.index', matches: ['leader.weekly_schedule.'], visible: page.props.auth?.canAccessWeeklySchedule === true },
 
     { key: 'user_management', group: 'people', label: 'ユーザー管理', route: 'leader.user_management.index', matches: ['leader.user_management.'], visible: isDepartmentLeader.value },
     { key: 'teams', group: 'people', label: 'チーム管理', route: 'leader.teams.index', matches: ['leader.teams.'] },

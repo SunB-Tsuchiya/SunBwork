@@ -2749,6 +2749,25 @@ HTML,
 </ul></section>
 HTML,
             ],
+            [
+                'version' => 'weekly-schedule-1',
+                'title' => '週間スケジュールを追加（情報出版）',
+                'released_at' => '2026-12-03',
+                'summary' => '情報出版の週間スケジュール（これまで Excel で管理）を、SB サイトで確認・入力できるようになりました。',
+                'design_files' => ['z_instructions/WSCHED_PLAN1.md', 'z_instructions/WSCHED_MANAGER1.md'],
+                'claude_notes' => '新規テーブル weekly_schedule_teams / weekly_schedule_rows。対象チームは 鈴木/矢山/土屋チーム（WeeklyScheduleTeamSeeder で登録）。権限は WeeklyScheduleAccess に集約（メンバー=自分の行のみ、チームのリーダー・サブリーダー=自チーム全行、情報出版のリーダー・サブリーダー=全チーム、Admin=閲覧のみ）。ルートは portfolio と同じくロール別グループ内に登録（user./coordinator./leader./clerk./proof_coordinator./admin./superadmin.weekly_schedule.*）。印刷ページは AppLayout を使わない独立レイアウト。Excel は weekly-schedule:import で1回だけ取り込み。',
+                'body' => <<<'HTML'
+<section class="cl-feature"><h3>週間スケジュール（情報出版）</h3><ul>
+<li>ナビの「設定」の前に「週間スケジュール」タブが出ます（情報出版の正社員・契約社員、Admin が対象）。</li>
+<li>鈴木チーム・矢山チーム・土屋チームを切り替えて見られます。週ごとに記録され、「◀ 前週／今週／翌週 ▶」で移動できます。</li>
+<li>閲覧モードは Excel のような表です。「編集モード」で、行の追加・コピー・削除・ドラッグでの並べ替えができます。入力は欄を離れると自動保存され、最終更新日時と更新者が表示されます。</li>
+<li>品目に入力すると登録済みの案件が候補に出ます。選ぶとクライアント・営業・頁数が自動で入ります。候補にないものは自由に入力できます。</li>
+<li>自分の担当の行だけ編集できます。チームのリーダー・サブリーダーは自分のチームの全行、情報出版のリーダー・サブリーダーは全チームを編集できます。</li>
+<li>新しい週は「前週からコピー」で引き継げます（備考もコピーされます）。</li>
+<li>「このチームを印刷」「全チームを印刷」で、A4縦で印刷できます。</li>
+</ul></section>
+HTML,
+            ],
         ];
 
         // 一部の機能だけを本番へ反映するときは、そのバージョンだけを登録できる（他の登録済みエントリを上書きしない）。

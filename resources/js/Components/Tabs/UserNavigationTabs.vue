@@ -35,6 +35,7 @@ const SIMPLE_SUNBRAIN_ALLOWED = ['dashboard', 'calendar', 'diaries', 'team_rooms
 // 「年末調整」タブ: 自分が対象者になっている受付中の受付がある人にだけ表示（会社タイプ問わず。SunA/GeneralAffairs）
 const nenchoAvailable = computed(() => Boolean(usePage().props.auth?.nenchoAvailable));
 // ポートフォリオ（SB専用）: 利用許可をもらったメンバーにだけ表示。サンエー印刷は GENERAL_ALLOWED に含めないので出ない
+const canAccessWeeklySchedule = computed(() => Boolean(usePage().props.auth?.canAccessWeeklySchedule));
 const canAccessPortfolio = computed(() => Boolean(usePage().props.auth?.canAccessPortfolio));
 const showTab = (key) => isGeneral.value ? GENERAL_ALLOWED.includes(key)
     : (isSimpleSunbrainDepartment.value ? SIMPLE_SUNBRAIN_ALLOWED.includes(key) : true);
@@ -68,6 +69,7 @@ const tabs = computed(() => [
     { key: 'nencho', href: tryRoute('user.general_affairs.nencho.index'), label: '年末調整', condition: nenchoAvailable.value },
     { key: 'applications', href: tryRoute('user.applications.index'), label: '申請', condition: showApply.value },
     { key: 'portfolio', href: tryRoute('user.portfolio.manage'), label: 'ポートフォリオ', condition: canAccessPortfolio.value },
+    { key: 'weekly_schedule', href: tryRoute('user.weekly_schedule.index'), label: '週間スケジュール', condition: canAccessWeeklySchedule.value },
     { key: 'settings', href: tryRoute('user.settings.index'), label: '設定' },
 ].filter(t => t.condition !== false && t.href && showTab(t.key)));
 
