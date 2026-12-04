@@ -26,7 +26,7 @@ function save(row) {
 
 <template>
   <AppLayout title="銀本・担当候補の対応付け">
-    <template #header><div class="flex flex-wrap items-center gap-3"><Link :href="route('coordinator.mginbon.index', { year: project.year })" class="rounded bg-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-300">← 銀本進行へ戻る</Link><h2 class="text-base font-semibold text-gray-800 sm:text-xl">旧担当候補の対応付け</h2></div></template>
+    <template #header><div class="flex flex-wrap items-center gap-3"><Link :href="route('coordinator.mginbon.index', { year: project.year, trial: filters.trial })" class="rounded bg-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-300">← 銀本進行へ戻る</Link><h2 class="text-base font-semibold text-gray-800 sm:text-xl">旧担当候補の対応付け{{ project.is_test ? '（テスト版）' : '' }}</h2></div></template>
     <div class="space-y-4">
       <section class="rounded bg-white p-4 shadow sm:p-6">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">

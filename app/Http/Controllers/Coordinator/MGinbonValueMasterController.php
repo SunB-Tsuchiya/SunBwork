@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Coordinator;
 
 use App\Http\Controllers\Controller;
 use App\Services\MGinbon\MGinbonProjectAccess;
+use App\Services\MGinbon\MGinbonStageActorOptions;
 use App\Models\MGinbon\MGinbonProject;
 use App\Models\MGinbon\MGinbonValueList;
 use App\Models\MGinbon\MGinbonValueListItem;
@@ -22,23 +23,23 @@ class MGinbonValueMasterController extends Controller
 {
     private const ACTOR_LIST_CODES = ['checker', 'drawing_text_operator', 'composition_operator', 'original_scan_operator', 'proofreader'];
 
-    public function index(Request $request, MGinbonValueListDefaults $defaults, MGinbonProjectAccess $access, ProjectJobAssigneeOptions $assigneeOptions): Response
+    public function index(Request $request, MGinbonValueListDefaults $defaults, MGinbonProjectAccess $access, MGinbonStageActorOptions $actorOptions): Response
     {
-        $validated = $request->validate(['year' => ['nullable', 'integer', 'between:2000,2100']]);
-        $projects = MGinbonProject::query()->orderByDesc('year')->get(['id', 'project_job_id', 'year', 'name']);
+        $validated = $request->validate(['year' => ['nullable', 'integer', 'between:2000,2100'], 'trial' => ['sometimes', 'boolean']]);
+        $projects = MGinbonProject::edition($request->boolean('trial'))->orderByDesc('year')->get(['id', 'project_job_id', 'year', 'name', 'is_test']);
         $project = isset($validated['year']) ? $projects->firstWhere('year', (int) $validated['year']) : $projects->first();
         abort_unless($project, 404);
-        $access->requireLinked($project);
+        $access->requireLedgerEdits($project);
 
         $defaults->ensureForProject($project, $request->user()?->id);
         $lists = MGinbonValueList::query()->with('items')->where('mginbon_project_id', $project->id)
             ->orderBy('sort_order')->orderBy('id')->get();
 
-        $projectJob = ProjectJob::findOrFail($project->project_job_id);
+        $projectJob = $project->is_test ? null : ProjectJob::findOrFail($project->project_job_id);
 
         return Inertia::render('Coordinator/MGinbon/ValueMasters/Index', [
             'project' => $project, 'projects' => $projects, 'lists' => $lists,
-            'actorOptions' => $assigneeOptions->for($projectJob, $request->user()),
+            'actorOptions' => $actorOptions->base($project, $projectJob, $request->user()),
             'actorListCodes' => self::ACTOR_LIST_CODES,
         ]);
     }
@@ -48,7 +49,7 @@ class MGinbonValueMasterController extends Controller
         $data = $request->validate(['value_list_id' => ['required', 'integer'], 'value' => ['required', 'string', 'max:255'], 'linked_user_id' => ['nullable', 'integer'], 'linked_subcontractor_id' => ['nullable', 'integer']]);
         $list = MGinbonValueList::findOrFail($data['value_list_id']);
         $project = MGinbonProject::findOrFail($list->mginbon_project_id);
-        $access->requireLinked($project);
+        $access->requireLedgerEdits($project);
         $links = $this->validateActorLinks($request, $project, $list->code, $data);
         $value = trim($data['value']);
         $duplicate = $list->items()->where('value', $value)->exists();
@@ -64,7 +65,7 @@ class MGinbonValueMasterController extends Controller
 
     public function update(Request $request, MGinbonValueListItem $item, MGinbonProjectAccess $access): RedirectResponse
     {
-        $access->requireLinked(MGinbonProject::findOrFail($item->valueList->mginbon_project_id));
+        $access->requireLedgerEdits(MGinbonProject::findOrFail($item->valueList->mginbon_project_id));
         $data = $request->validate([
             'value' => ['required', 'string', 'max:255', Rule::unique('mginbon.mginbon_value_list_items', 'value')->where('mginbon_value_list_id', $item->mginbon_value_list_id)->ignore($item->id)],
             'is_active' => ['required', 'boolean'],
@@ -80,7 +81,7 @@ class MGinbonValueMasterController extends Controller
 
     public function destroy(Request $request, MGinbonValueListItem $item, MGinbonProjectAccess $access): RedirectResponse
     {
-        $access->requireLinked(MGinbonProject::findOrFail($item->valueList->mginbon_project_id));
+        $access->requireLedgerEdits(MGinbonProject::findOrFail($item->valueList->mginbon_project_id));
         $item->update(['is_active' => false, 'updated_by' => $request->user()?->id]);
 
         return back()->with('success', '値を削除しました。');
@@ -88,7 +89,7 @@ class MGinbonValueMasterController extends Controller
 
     public function reorder(Request $request, MGinbonValueList $valueList, MGinbonProjectAccess $access): RedirectResponse
     {
-        $access->requireLinked(MGinbonProject::findOrFail($valueList->mginbon_project_id));
+        $access->requireLedgerEdits(MGinbonProject::findOrFail($valueList->mginbon_project_id));
         $data = $request->validate(['item_ids' => ['required', 'array'], 'item_ids.*' => ['integer']]);
         $actual = $valueList->items()->pluck('id')->sort()->values()->all();
         $submitted = collect($data['item_ids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
@@ -110,7 +111,8 @@ class MGinbonValueMasterController extends Controller
         ]);
         $source = MGinbonProject::findOrFail($data['source_project_id']);
         $target = MGinbonProject::findOrFail($data['target_project_id']);
-        $access->requireLinked($target);
+        abort_if($source->is_test || $target->is_test, 422, 'テスト版では年度間の値一覧コピーはできません。');
+        $access->requireLedgerEdits($target);
         $targetJob = ProjectJob::find($target->project_job_id);
         $targetOptions = $targetJob && $request->user()
             ? app(ProjectJobAssigneeOptions::class)->for($targetJob, $request->user())
@@ -150,7 +152,8 @@ class MGinbonValueMasterController extends Controller
             if ($userId || $subcontractorId) throw ValidationException::withMessages(['actor' => 'この値一覧には担当者をリンクできません。']);
             return ['linked_user_id' => null, 'linked_subcontractor_id' => null];
         }
-        $options = app(ProjectJobAssigneeOptions::class)->for(ProjectJob::findOrFail($project->project_job_id), $request->user());
+        $projectJob = $project->is_test ? null : ProjectJob::findOrFail($project->project_job_id);
+        $options = app(MGinbonStageActorOptions::class)->base($project, $projectJob, $request->user());
         if ($userId && ! $options['users']->pluck('id')->contains($userId)) throw ValidationException::withMessages(['actor' => '接続案件に所属しない社員です。']);
         if ($subcontractorId && ! $options['subcontractors']->pluck('id')->contains($subcontractorId)) throw ValidationException::withMessages(['actor' => '接続案件に所属しない外注先です。']);
         return ['linked_user_id' => $userId, 'linked_subcontractor_id' => $subcontractorId];

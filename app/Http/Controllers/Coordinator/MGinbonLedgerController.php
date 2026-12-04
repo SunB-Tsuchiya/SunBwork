@@ -8,7 +8,6 @@ use App\Models\ProjectJob;
 use App\Services\MGinbon\MGinbonLedgerSearch;
 use App\Services\MGinbon\MGinbonProjectAccess;
 use App\Services\MGinbon\MGinbonStageActorOptions;
-use App\Services\ProjectJobAssigneeOptions;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,9 +22,10 @@ class MGinbonLedgerController extends Controller
     private const SUBJECT_ORDER = ['japanese', 'math', 'social', 'science'];
     private const MEDIA_ORDER = ['問題', '解答のみ', '解説解答', '解答用紙', '傾向と対策', '解答'];
 
-    public function index(Request $request, ProjectJobAssigneeOptions $assigneeOptions, MGinbonProjectAccess $access, MGinbonStageActorOptions $stageActorOptions, MGinbonLedgerSearch $ledgerSearch): Response|RedirectResponse
+    public function index(Request $request, MGinbonProjectAccess $access, MGinbonStageActorOptions $stageActorOptions, MGinbonLedgerSearch $ledgerSearch): Response|RedirectResponse
     {
         $validated = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
             'search' => ['nullable', 'string', 'max:100'],
             'media' => ['nullable', 'string', 'max:100'],
@@ -36,12 +36,13 @@ class MGinbonLedgerController extends Controller
             'find' => ['nullable', 'string', 'max:20000'],
         ]);
 
-        $projects = MGinbonProject::query()->orderByDesc('year')->get(['id', 'project_job_id', 'year', 'name', 'status']);
+        $projects = MGinbonProject::edition($request->boolean('trial'))->orderByDesc('year')->get(['id', 'project_job_id', 'year', 'name', 'is_test', 'status']);
         $project = isset($validated['year'])
             ? $projects->firstWhere('year', (int) $validated['year'])
             : $projects->first();
 
         if (! $project) {
+            abort_if($request->boolean('trial'), 404, '指定年度のテスト版がありません。');
             return redirect()->route('coordinator.mginbon.annual_import.create');
         }
 
@@ -50,6 +51,7 @@ class MGinbonLedgerController extends Controller
         $requestedView = (string) ($validated['view'] ?? '');
         $filters = [
             'year' => $project->year,
+            ...($project->is_test ? ['trial' => 1] : []),
             'search' => trim((string) ($validated['search'] ?? '')),
             'media' => (string) ($validated['media'] ?? ''),
             'subject' => (string) ($validated['subject'] ?? ''),
@@ -58,8 +60,9 @@ class MGinbonLedgerController extends Controller
             'per_page' => max(25, (int) ($validated['per_page'] ?? 25)),
             'find' => (string) ($validated['find'] ?? ''),
         ];
-        if (! $hasMedia) $filters['view'] = 'preparation';
-        elseif (! $project->project_job_id && $filters['view'] !== 'preparation') $filters['view'] = 'list';
+        if ($project->is_test && $filters['view'] === 'preparation') $filters['view'] = 'list';
+        elseif (! $hasMedia) $filters['view'] = 'preparation';
+        elseif (! $project->allowsLedgerEdits() && $filters['view'] !== 'preparation') $filters['view'] = 'list';
         $mediaOptions = $this->itemsQuery($project->id)
             ->reorder()
             ->select('media.name as media_name')
@@ -79,20 +82,7 @@ class MGinbonLedgerController extends Controller
         );
 
         /** @var LengthAwarePaginator $units */
-        $units = $recordsQuery
-            ->orderByRaw("CASE media.name
-                WHEN '問題' THEN 10
-                WHEN '解答のみ' THEN 20
-                WHEN '解説解答' THEN 30
-                WHEN '解答用紙' THEN 40
-                WHEN '傾向と対策' THEN 50
-                WHEN '解答' THEN 60
-                ELSE 999
-            END")
-            ->orderByRaw('CASE WHEN units.mikuni_code REGEXP "^[0-9]+$" THEN CAST(units.mikuni_code AS UNSIGNED) ELSE 999999 END')
-            ->orderBy('units.mikuni_code')
-            ->orderBy('units.display_name')
-            ->orderBy('items.id')
+        $units = $this->orderLedgerItems($recordsQuery)
             ->paginate($filters['per_page'])
             ->withQueryString();
 
@@ -153,18 +143,21 @@ class MGinbonLedgerController extends Controller
             ],
         ];
 
-        $actorOptions = ['users' => collect(), 'subcontractors' => collect()];
+        $projectJob = $project->project_job_id ? ProjectJob::find($project->project_job_id) : null;
+        $actorOptions = $stageActorOptions->base($project, $projectJob, $request->user());
         $actorOptionsByStage = [];
-        if ($project->project_job_id && ($projectJob = ProjectJob::find($project->project_job_id))) {
-            $actorOptions = $assigneeOptions->for($projectJob, $request->user());
-            $actorOptionsByStage = $stageActorOptions->forProject($project, $projectJob, $request->user());
+        if ($project->is_test || $projectJob) {
+            $actorOptionsByStage = $stageActorOptions->forProject($project, $projectJob, $request->user(), $actorOptions);
             $actorOptions['by_stage'] = $actorOptionsByStage;
         }
 
         return Inertia::render('Coordinator/MGinbon/LedgerIndex', [
             'project' => $project,
             'projects' => $projects,
-            'projectJobs' => $this->projectJobOptions($request),
+            'testEditionYear' => $project->is_test ? $project->year : MGinbonProject::edition(true)->latest('year')->value('year'),
+            'testEditionYear' => $project->is_test ? $project->year : MGinbonProject::edition(true)
+                ->orderByRaw('CASE WHEN year = ? THEN 0 ELSE 1 END', [$project->year])->orderByDesc('year')->value('year'),
+            'projectJobs' => $project->is_test ? [] : $this->projectJobOptions($request),
             'units' => $units,
             'summary' => $summary,
             'mediaOptions' => $mediaOptions,
@@ -199,6 +192,28 @@ class MGinbonLedgerController extends Controller
 
         return ProjectJob::query()->where('company_id', $companyId)->where('completed', false)
             ->orderByDesc('id')->get(['id', 'jobcode', 'title']);
+    }
+
+    protected function orderLedgerItems(Builder $query): Builder
+    {
+        $numericOrder = $query->getConnection()->getDriverName() === 'sqlite'
+            ? "CASE WHEN units.mikuni_code NOT GLOB '*[^0-9]*' AND units.mikuni_code <> '' THEN CAST(units.mikuni_code AS INTEGER) ELSE 999999 END"
+            : 'CASE WHEN units.mikuni_code REGEXP "^[0-9]+$" THEN CAST(units.mikuni_code AS UNSIGNED) ELSE 999999 END';
+
+        return $query
+            ->orderByRaw("CASE media.name
+                WHEN '問題' THEN 10
+                WHEN '解答のみ' THEN 20
+                WHEN '解説解答' THEN 30
+                WHEN '解答用紙' THEN 40
+                WHEN '傾向と対策' THEN 50
+                WHEN '解答' THEN 60
+                ELSE 999
+            END")
+            ->orderByRaw($numericOrder)
+            ->orderBy('units.mikuni_code')
+            ->orderBy('units.display_name')
+            ->orderBy('items.id');
     }
 
     protected function itemsQuery(int $projectId): Builder

@@ -47,10 +47,10 @@ onBeforeUnmount(clearPrintMode);
 
     <div class="screen-report">
       <header class="report-header" :class="['drawing_order', 'scan_order'].includes(type) ? 'bg-[#ccffff]' : (type === 'order_form' ? 'bg-[#ffffd7]' : 'bg-[#f2f2f2]')">
-        <div v-if="type === 'drawing_order'" class="flex items-center gap-3 whitespace-nowrap text-[16px]"><b>大連若葉御中</b><b>{{ project.year }}年</b><b>中学入試問題集</b><b>発注書</b><b class="bg-blue-800 px-2 text-white">作図</b><span class="ml-auto text-[11px]">作図/合計 <b>{{ grandTotal('drawing') }}</b>　スキャン/合計 <b>{{ grandTotal('scan') }}</b>　□ 未請求でお願いします。</span></div>
-        <div v-else-if="type === 'scan_order'" class="flex items-center gap-5"><b>{{ project.year }}年</b><b>中学入試問題集</b><b>本画像スキャン　発注書</b><span class="ml-auto text-xs">合計　<b>{{ displayedScanTotal.toLocaleString() }}</b></span></div>
-        <div v-else-if="type === 'text_order'" class="flex items-center gap-7"><b>シーアンドシー御中</b><b>{{ project.year }}年</b><b>中学入試問題集</b><b>発注書</b></div>
-        <div v-else class="flex items-center gap-5"><b>{{ project.year }}年</b><b>中学入試問題集</b><b>文字＆作図</b><b>外注</b></div>
+        <div v-if="type === 'drawing_order'" class="flex items-center gap-3 whitespace-nowrap text-[16px]"><b>大連若葉御中</b><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>発注書</b><b class="bg-blue-800 px-2 text-white">作図</b><span class="ml-auto text-[11px]">作図/合計 <b>{{ grandTotal('drawing') }}</b>　スキャン/合計 <b>{{ grandTotal('scan') }}</b>　□ 未請求でお願いします。</span></div>
+        <div v-else-if="type === 'scan_order'" class="flex items-center gap-5"><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>本画像スキャン　発注書</b><span class="ml-auto text-xs">合計　<b>{{ displayedScanTotal.toLocaleString() }}</b></span></div>
+        <div v-else-if="type === 'text_order'" class="flex items-center gap-7"><b>シーアンドシー御中</b><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>発注書</b></div>
+        <div v-else class="flex items-center gap-5"><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>文字＆作図</b><b>外注</b></div>
       </header>
       <OrderReportRecord v-for="{ unit, item } in records" :key="item.id" :type="type" :unit="unit" :item="item" selectable :selected="selected.includes(item.id)" @toggle="toggle(item.id, $event)" />
     </div>
@@ -58,10 +58,10 @@ onBeforeUnmount(clearPrintMode);
     <div class="print-report">
       <section v-for="(page, pageIndex) in printPages" :key="pageIndex" class="print-sheet">
         <header class="report-header" :class="['drawing_order', 'scan_order'].includes(type) ? 'bg-[#ccffff]' : (type === 'order_form' ? 'bg-[#ffffd7]' : 'bg-[#f2f2f2]')">
-          <div v-if="type === 'drawing_order'" class="flex items-center gap-3 whitespace-nowrap text-[16px]"><b>大連若葉御中</b><b>{{ project.year }}年</b><b>中学入試問題集</b><b>発注書</b><b class="bg-blue-800 px-2 text-white">作図</b><span class="ml-auto text-[10px]">作図/合計 <b>{{ grandTotal('drawing') }}</b>　スキャン/合計 <b>{{ grandTotal('scan') }}</b>　□ 未請求でお願いします。</span></div>
-          <div v-else-if="type === 'scan_order'" class="flex items-center gap-5"><b>{{ project.year }}年</b><b>中学入試問題集</b><b>本画像スキャン　発注書</b><span class="ml-auto text-[11px]">合計　<b>{{ displayedScanTotal.toLocaleString() }}</b></span></div>
-          <div v-else-if="type === 'text_order'" class="flex items-center gap-7"><b>シーアンドシー御中</b><b>{{ project.year }}年</b><b>中学入試問題集</b><b>発注書</b></div>
-          <div v-else class="flex items-center gap-5"><b>{{ project.year }}年</b><b>中学入試問題集</b><b>文字＆作図</b><b>外注</b></div>
+          <div v-if="type === 'drawing_order'" class="flex items-center gap-3 whitespace-nowrap text-[16px]"><b>大連若葉御中</b><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>発注書</b><b class="bg-blue-800 px-2 text-white">作図</b><span class="ml-auto text-[10px]">作図/合計 <b>{{ grandTotal('drawing') }}</b>　スキャン/合計 <b>{{ grandTotal('scan') }}</b>　□ 未請求でお願いします。</span></div>
+          <div v-else-if="type === 'scan_order'" class="flex items-center gap-5"><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>本画像スキャン　発注書</b><span class="ml-auto text-[11px]">合計　<b>{{ displayedScanTotal.toLocaleString() }}</b></span></div>
+          <div v-else-if="type === 'text_order'" class="flex items-center gap-7"><b>シーアンドシー御中</b><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>発注書</b></div>
+          <div v-else class="flex items-center gap-5"><b>{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b><b>中学入試問題集</b><b>文字＆作図</b><b>外注</b></div>
         </header>
         <div class="record-column"><OrderReportRecord v-for="{ unit, item } in page" :key="item.id" :type="type" :unit="unit" :item="item" /></div>
         <footer class="report-footer"><strong>▰ SUN BRAIN</strong><span>株式会社サン・ブレーン　情報出版部　担当：鈴木和人</span><span>Tel:03-3823-3164　e-mail:ka-suzuki@suna.co.jp</span><span class="ml-auto">{{ pageIndex + 1 }}/{{ printPages.length }}</span></footer>

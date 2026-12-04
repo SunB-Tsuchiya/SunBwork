@@ -13,6 +13,7 @@ class MGinbonCsvExportController extends MGinbonLedgerController
     public function __invoke(Request $request, MGinbonLedgerSearch $ledgerSearch, MGinbonSearchCriteria $criteria)
     {
         $data = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
             'search' => ['nullable', 'string', 'max:100'],
             'media' => ['nullable', 'string', 'max:100'],
@@ -21,8 +22,8 @@ class MGinbonCsvExportController extends MGinbonLedgerController
             'find' => ['nullable', 'string', 'max:20000'],
         ]);
         $project = isset($data['year'])
-            ? MGinbonProject::query()->where('year', (int) $data['year'])->first()
-            : MGinbonProject::query()->orderByDesc('year')->first();
+            ? MGinbonProject::edition($request->boolean('trial'))->where('year', (int) $data['year'])->first()
+            : MGinbonProject::edition($request->boolean('trial'))->orderByDesc('year')->first();
         abort_unless($project, 404, 'MGinbon年度プロジェクトがありません。');
 
         $filters = [
@@ -32,16 +33,8 @@ class MGinbonCsvExportController extends MGinbonLedgerController
             'status' => (string) ($data['status'] ?? 'all'),
         ];
         $findRequests = $ledgerSearch->decode((string) ($data['find'] ?? ''));
-        $itemsQuery = $ledgerSearch->apply($this->applyItemFilters($this->itemsQuery($project->id), $filters), $findRequests)
-            ->orderByRaw("CASE media.name WHEN '問題' THEN 10 WHEN '解答のみ' THEN 20 WHEN '解説解答' THEN 30 WHEN '解答用紙' THEN 40 WHEN '傾向と対策' THEN 50 WHEN '解答' THEN 60 ELSE 999 END");
-
-        if ($itemsQuery->getConnection()->getDriverName() === 'sqlite') {
-            $itemsQuery->orderByRaw("CASE WHEN units.mikuni_code NOT GLOB '*[^0-9]*' AND units.mikuni_code <> '' THEN CAST(units.mikuni_code AS INTEGER) ELSE 999999 END");
-        } else {
-            $itemsQuery->orderByRaw('CASE WHEN units.mikuni_code REGEXP "^[0-9]+$" THEN CAST(units.mikuni_code AS UNSIGNED) ELSE 999999 END');
-        }
-
-        $items = $itemsQuery->orderBy('units.mikuni_code')->orderBy('units.display_name')->orderBy('items.id')->get();
+        $itemsQuery = $ledgerSearch->apply($this->applyItemFilters($this->itemsQuery($project->id), $filters), $findRequests);
+        $items = $this->orderLedgerItems($itemsQuery)->get();
         $items = $this->hydrateItems($items);
         $criteriaSummary = $criteria->summary(['version' => 2, 'requests' => $findRequests]);
         $normalFilters = array_filter(['キーワード' => $filters['search'], '媒体' => $filters['media'], '教科' => $filters['subject'], '状態' => $filters['status'] === 'all' ? '' : $filters['status']]);
@@ -68,7 +61,7 @@ class MGinbonCsvExportController extends MGinbonLedgerController
                     )['quantity'] ?? 0);
                 };
                 fputcsv($handle, [
-                    $project->year, $item->mikuni_code, $item->n_code,
+                    $project->is_test ? $project->year.'年 テスト版' : $project->year, $item->mikuni_code, $item->n_code,
                     $item->n_category ?: $item->school_category, $item->display_name, $item->media_name,
                     $subject->name, $item->publication_status, $item->review_status,
                     $quantity($subject->measurements, 'scan', 'subcontracted'),
@@ -92,7 +85,7 @@ class MGinbonCsvExportController extends MGinbonLedgerController
         $csv = str_replace("\n", "\r\n", stream_get_contents($handle));
         fclose($handle);
         $encoded = mb_convert_encoding($csv, 'SJIS-win', 'UTF-8');
-        $filename = 'mginbon_'.$project->year.'_'.now()->format('Ymd_His').'.csv';
+        $filename = 'mginbon_'.$project->year.($project->is_test ? '_test' : '').'_'.now()->format('Ymd_His').'.csv';
 
         return response($encoded, 200, [
             'Content-Type' => 'text/csv; charset=Shift_JIS',

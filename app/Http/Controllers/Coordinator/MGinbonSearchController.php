@@ -13,6 +13,7 @@ class MGinbonSearchController extends MGinbonLedgerController
     public function previewCount(Request $request, MGinbonLedgerSearch $ledgerSearch): JsonResponse
     {
         $data = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'find' => ['nullable', 'string', 'max:20000'],
             'search' => ['nullable', 'string', 'max:100'],
@@ -20,7 +21,7 @@ class MGinbonSearchController extends MGinbonLedgerController
             'subject' => ['nullable', Rule::in(['', 'japanese', 'math', 'social', 'science'])],
             'status' => ['nullable', Rule::in(['all', 'draft', 'review_required'])],
         ]);
-        $project = MGinbonProject::query()->where('year', (int) $data['year'])->firstOrFail();
+        $project = MGinbonProject::edition($request->boolean('trial'))->where('year', (int) $data['year'])->firstOrFail();
         $filters = [
             'search' => trim((string) ($data['search'] ?? '')),
             'media' => (string) ($data['media'] ?? ''),

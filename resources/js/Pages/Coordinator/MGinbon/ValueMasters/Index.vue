@@ -8,6 +8,7 @@ const props = defineProps({
   actorOptions: { type: Object, default: () => ({ users: [], subcontractors: [] }) },
   actorListCodes: { type: Array, default: () => [] },
 });
+const editionQuery = computed(() => ({ year: props.project.year, ...(props.project.is_test ? { trial: 1 } : {}) }));
 const selectedId = ref(props.lists[0]?.id ?? null);
 const showDeleted = ref(false);
 const edits = reactive({});
@@ -30,7 +31,7 @@ initializeEdits();
 watch(selectedId, (id) => { addForm.value_list_id = id; addForm.value = ''; addForm.actor_key = ''; addForm.clearErrors(); });
 watch(() => props.lists, initializeEdits, { deep: true });
 
-function changeYear(event) { router.get(route('coordinator.mginbon.value_masters.index'), { year: Number(event.target.value) }); }
+function changeYear(event) { router.get(route('coordinator.mginbon.value_masters.index'), { ...editionQuery.value, year: Number(event.target.value) }); }
 function copyFromYear() {
   if (!copyForm.source_project_id) return;
   const source = props.projects.find((row) => row.id === Number(copyForm.source_project_id));
@@ -76,16 +77,16 @@ function move(item, offset) {
         <div class="min-w-[72rem] text-xs text-gray-800">
           <div class="flex h-12 items-stretch border-b border-gray-300">
             <div class="flex items-center border-r border-gray-300 px-1"><button type="button" class="h-8 w-8 border border-gray-300 bg-white text-2xl leading-none hover:bg-gray-100" @click="window.history.back()">‹</button><button type="button" class="ml-1 h-8 w-8 border border-gray-500 bg-white text-2xl leading-none hover:bg-gray-100" @click="window.history.forward()">›</button></div>
-            <div class="flex min-w-48 items-center gap-2 border-r border-gray-300 px-3"><span class="flex h-7 w-7 items-center justify-center rounded-full border-4 border-gray-300 bg-white"></span><div><div class="font-bold">値一覧マスター</div><div class="text-[10px]">{{ project.year }}年 中学入試問題集</div></div></div>
-            <Link :href="route('coordinator.mginbon.import_preview')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">＋</span>取込確認</Link>
-            <Link :href="route('coordinator.mginbon.aggregations.index', { year: project.year })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">Σ</span>集計</Link>
-            <Link :href="route('coordinator.mginbon.annual_import.create')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇧</span>年度取込</Link>
+            <div class="flex min-w-48 items-center gap-2 border-r border-gray-300 px-3"><span class="flex h-7 w-7 items-center justify-center rounded-full border-4 border-gray-300 bg-white"></span><div><div class="font-bold">値一覧マスター{{ project.is_test ? '（テスト版）' : '' }}</div><div class="text-[10px]">{{ project.year }}年 中学入試問題集</div></div></div>
+            <Link v-if="!project.is_test" :href="route('coordinator.mginbon.import_preview')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">＋</span>取込確認</Link>
+            <Link :href="route('coordinator.mginbon.aggregations.index', { ...editionQuery })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">Σ</span>集計</Link>
+            <Link v-if="!project.is_test" :href="route('coordinator.mginbon.annual_import.create')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇧</span>年度取込</Link>
             <span class="min-w-20 border-r border-gray-400 bg-gray-700 px-3 py-1 text-center text-white"><span class="block text-lg">≡</span>値一覧</span>
             <Link :href="route('coordinator.dashboard')" class="min-w-24 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">↗</span>通常サイト</Link>
           </div>
           <div class="flex h-8 items-center border-b border-gray-400 bg-gray-50 px-1">
-            <Link :href="route('coordinator.mginbon.index', { year: project.year, view: 'preparation' })" class="h-full border-x border-gray-300 bg-white px-4 py-2 font-semibold hover:bg-gray-100">年度準備</Link>
-            <Link :href="route('coordinator.mginbon.index', { year: project.year, view: 'list' })" class="h-full border-r border-gray-300 bg-white px-4 py-2 font-semibold hover:bg-gray-100">制作進行</Link>
+            <Link v-if="!project.is_test" :href="route('coordinator.mginbon.index', { ...editionQuery, view: 'preparation' })" class="h-full border-x border-gray-300 bg-white px-4 py-2 font-semibold hover:bg-gray-100">年度準備</Link>
+            <Link :href="route('coordinator.mginbon.index', { ...editionQuery, view: 'list' })" class="h-full border-r border-gray-300 bg-white px-4 py-2 font-semibold hover:bg-gray-100">制作進行</Link>
             <span class="h-full border-r border-green-700 bg-green-700 px-4 py-2 font-semibold text-white">値一覧</span>
           </div>
         </div>
@@ -96,7 +97,7 @@ function move(item, offset) {
         <div class="flex flex-wrap items-end gap-4">
           <label class="text-xs text-gray-600">年度<select :value="project.year" class="mt-1 block rounded border-gray-300 text-sm" @change="changeYear"><option v-for="row in projects" :key="row.id" :value="row.year">{{ row.year }}年</option></select></label>
           <p class="pb-2 text-sm text-gray-600">FileMakerの値一覧に相当します。変更はこの年度だけに反映されます。</p>
-          <form class="ml-auto flex flex-wrap items-end gap-2 border-l pl-4" @submit.prevent="copyFromYear">
+          <form v-if="!project.is_test" class="ml-auto flex flex-wrap items-end gap-2 border-l pl-4" @submit.prevent="copyFromYear">
             <label class="text-xs text-gray-600">コピー元年度<select v-model="copyForm.source_project_id" class="mt-1 block rounded border-gray-300 text-sm"><option value="">選択してください</option><option v-for="row in projects.filter((row) => row.id !== project.id)" :key="row.id" :value="row.id">{{ row.year }}年</option></select></label>
             <button :disabled="copyForm.processing || !copyForm.source_project_id" class="rounded border border-green-700 bg-white px-4 py-2 text-sm font-medium text-green-800 hover:bg-green-50 disabled:opacity-40">この年度からコピー</button>
             <p v-if="copyForm.errors.source_project_id" class="w-full text-xs text-red-600">{{ copyForm.errors.source_project_id }}</p>

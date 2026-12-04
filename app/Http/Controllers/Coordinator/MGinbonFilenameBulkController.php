@@ -40,7 +40,7 @@ class MGinbonFilenameBulkController extends Controller
             'overwrite' => ['nullable', 'boolean'],
         ]);
         $project = MGinbonProject::findOrFail((int) $data['project_id']);
-        $access->requireLinked($project);
+        $access->requireLedgerEdits($project);
         return [$project, $data];
     }
 }

@@ -21,9 +21,16 @@ class MGinbonSavedSearchController extends Controller
             return response()->json(['saved_searches' => []]);
         }
         $projectId = isset($data['project_id']) ? (int) $data['project_id'] : null;
+        $isTest = $projectId && MGinbonProject::edition(true)->whereKey($projectId)->exists();
         $rows = MGinbonSavedSearch::query()
             ->where(fn ($query) => $query->where('owner_user_id', $request->user()->id)->orWhere('scope', 'shared'))
-            ->where(fn ($query) => $query->whereNull('mginbon_project_id')->when($projectId, fn ($inner) => $inner->orWhere('mginbon_project_id', $projectId)))
+            ->where(function ($query) use ($isTest, $projectId) {
+                if ($isTest) {
+                    $query->where('mginbon_project_id', $projectId);
+                } else {
+                    $query->whereNull('mginbon_project_id')->when($projectId, fn ($inner) => $inner->orWhere('mginbon_project_id', $projectId));
+                }
+            })
             ->latest('updated_at')->get()->map(fn ($row) => $this->resource($request, $row));
 
         return response()->json(['saved_searches' => $rows]);
@@ -49,7 +56,12 @@ class MGinbonSavedSearchController extends Controller
     {
         $this->authorizeChange($request, $savedSearch);
         $data = $this->validated($request);
-        $this->ensureProjectExists($data['project_id'] ?? null);
+        $projectId = $data['project_id'] ?? null;
+        $this->ensureProjectExists($projectId);
+        if ((int) $savedSearch->mginbon_project_id !== (int) $projectId
+            && MGinbonProject::edition(true)->whereIn('id', array_filter([$savedSearch->mginbon_project_id, $projectId]))->exists()) {
+            throw ValidationException::withMessages(['project_id' => 'テスト版の保存検索は別の年度・版に移動できません。']);
+        }
         $this->ensureCanShare($request, $data['scope']);
         $this->ensureUniqueName($savedSearch->owner_user_id, $data['project_id'] ?? null, $data['scope'], $data['name'], $savedSearch->id);
         $savedSearch->update([

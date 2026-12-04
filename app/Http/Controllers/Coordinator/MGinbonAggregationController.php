@@ -17,10 +17,11 @@ class MGinbonAggregationController extends Controller
     public function index(Request $request): Response
     {
         $data = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['nullable', 'integer', 'between:2000,2100'],
             'dimension' => ['nullable', Rule::in(['school', 'media', 'subject', 'stage', 'actor', 'subcontractor'])],
         ]);
-        $projects = MGinbonProject::query()->orderByDesc('year')->get(['id', 'year', 'name']);
+        $projects = MGinbonProject::edition($request->boolean('trial'))->orderByDesc('year')->get(['id', 'year', 'name', 'is_test']);
         $project = isset($data['year']) ? $projects->firstWhere('year', (int) $data['year']) : $projects->first();
         abort_unless($project, 404, 'MGinbon年度プロジェクトがありません。');
         $dimension = $data['dimension'] ?? 'school';

@@ -20,12 +20,15 @@ const props = defineProps({
   units: { type: Object, required: true }, summary: { type: Object, required: true }, mediaOptions: { type: Array, default: () => [] },
   subjects: { type: Array, default: () => [] }, filters: { type: Object, required: true },
   actorOptions: { type: Object, default: () => ({ users: [], subcontractors: [] }) },
+  testEditionYear: { type: Number, default: null },
   projectLinkLocked: { type: Boolean, default: false },
   preparation: { type: Object, required: true },
 });
 const uniqueMediaOptions = computed(() => [...new Set(props.mediaOptions.filter(Boolean))]);
 const reportViews = ['order_form', 'text_order', 'drawing_order', 'scan_order', 'school_outing_problem', 'composition_outsource', 'composition_initial_order'];
 const pageTitle = computed(() => ({ preparation: '銀本 年度準備', list: '銀本進行', intake: '入稿チェック', text_proof: '文字校正', composition_outsource: '組版外注', composition_initial_order: '組版外注 初校発注書', order_form: '作図＆文字発注フォーム', text_order: 'C&C文字発注', drawing_order: '大連若葉作図発注書', scan_order: '原本スキャン発注書', school_outing_problem: '出稿表' })[form.view] || '銀本進行');
+const ledgerEditable = computed(() => props.project.is_test || Boolean(props.project.project_job_id));
+const editionQuery = computed(() => ({ year: props.project.year, ...(props.project.is_test ? { trial: 1 } : {}) }));
 const form = reactive({ ...props.filters });
 const projectLinkForm = useForm({ project_job_id: props.project.project_job_id ?? '' });
 const toolbarVisible = ref(true);
@@ -190,7 +193,7 @@ async function refreshPreviewCount() {
   previewing.value = true;
   try {
     const response = await axios.post(route('coordinator.mginbon.search.preview_count'), {
-      year: form.year, search: form.search, media: form.media, subject: form.subject, status: form.status,
+      year: form.year, trial: form.trial, search: form.search, media: form.media, subject: form.subject, status: form.status,
       find: serializeFind(),
     });
     previewCount.value = response.data.count;
@@ -343,7 +346,7 @@ function cellSaved(item, subject, payload) {
 </script>
 
 <template>
-  <Head :title="pageTitle" />
+  <Head :title="project.is_test ? `${pageTitle}（テスト版）` : pageTitle" />
   <div class="min-h-screen w-full bg-gray-100 mginbon-ledger-root p-2 print:bg-white print:p-0 sm:p-3">
     <ToastUnified />
     <div class="space-y-3">
@@ -373,18 +376,18 @@ function cellSaved(item, subject, payload) {
                   <button type="button" class="min-w-24 border-r border-gray-300 px-2 text-gray-700 hover:bg-gray-100" @click="cancelFind"><span class="block text-lg">×</span>検索をキャンセル</button>
                 </template>
               </template>
-              <Link :href="route('coordinator.mginbon.import_preview')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">＋</span>取込確認</Link>
-              <Link :href="route('coordinator.mginbon.aggregations.index', { year: project.year })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">Σ</span>集計</Link>
-              <Link :href="route('coordinator.mginbon.annual_import.create')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇧</span>年度取込</Link>
-              <Link :href="route('coordinator.mginbon.value_masters.index', { year: project.year })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">≡</span>値一覧</Link>
-              <button v-if="project.project_job_id && form.view !== 'preparation'" type="button" class="min-w-24 border-r border-indigo-300 px-2 hover:bg-indigo-50" :class="filenameBulkOpen ? 'bg-indigo-100 text-indigo-900' : ''" @click="filenameBulkOpen = !filenameBulkOpen"><span class="block text-lg">≫</span>一括登録</button>
-              <a v-if="form.view === 'list'" :href="route('coordinator.mginbon.export.csv', { year: form.year, search: form.search, media: form.media, subject: form.subject, status: form.status, find: form.find })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇩</span>LIST CSV</a>
-              <button v-if="!project.project_job_id" type="button" class="min-w-20 border-r border-gray-300 px-3 hover:bg-gray-100" @click="createProjectLink"><span class="block text-lg">■</span>案件作成</button>
+              <Link v-if="!project.is_test" :href="route('coordinator.mginbon.import_preview')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">＋</span>取込確認</Link>
+              <Link :href="route('coordinator.mginbon.aggregations.index', editionQuery)" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">Σ</span>集計</Link>
+              <Link v-if="!project.is_test" :href="route('coordinator.mginbon.annual_import.create')" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇧</span>年度取込</Link>
+              <Link :href="route('coordinator.mginbon.value_masters.index', editionQuery)" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">≡</span>値一覧</Link>
+              <button v-if="ledgerEditable && form.view !== 'preparation'" type="button" class="min-w-24 border-r border-indigo-300 px-2 hover:bg-indigo-50" :class="filenameBulkOpen ? 'bg-indigo-100 text-indigo-900' : ''" @click="filenameBulkOpen = !filenameBulkOpen"><span class="block text-lg">≫</span>一括登録</button>
+              <a v-if="form.view === 'list'" :href="route('coordinator.mginbon.export.csv', { ...editionQuery, search: form.search, media: form.media, subject: form.subject, status: form.status, find: form.find })" class="min-w-20 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">⇩</span>LIST CSV</a>
+              <button v-if="!ledgerEditable" type="button" class="min-w-20 border-r border-gray-300 px-3 hover:bg-gray-100" @click="createProjectLink"><span class="block text-lg">■</span>案件作成</button>
               <Link :href="route('coordinator.dashboard')" class="min-w-24 border-r border-gray-300 px-3 py-1 text-center hover:bg-gray-100"><span class="block text-lg">↗</span>通常サイト</Link>
               <div class="ml-auto px-3 text-[11px] text-gray-600">{{ findMode ? '検索条件 ' + (activeFindIndex + 1) + ' / ' + findRequests.length : (units.from || 0) + '–' + (units.to || 0) + ' / ' + units.total + 'レコード' }}</div>
             </div>
             <div class="flex h-8 items-center gap-3 border-b border-gray-400 bg-gray-50 px-1">
-              <button type="button" class="h-full border-x px-4 font-semibold" :class="form.view === 'preparation' ? 'border-green-700 bg-green-700 text-white' : 'border-gray-300 bg-white hover:bg-gray-100'" @click="setView('preparation')">年度準備</button>
+              <button v-if="!project.is_test" type="button" class="h-full border-x px-4 font-semibold" :class="form.view === 'preparation' ? 'border-green-700 bg-green-700 text-white' : 'border-gray-300 bg-white hover:bg-gray-100'" @click="setView('preparation')">年度準備</button>
               <button type="button" :disabled="!preparation.media_imported" class="h-full border-r px-4 font-semibold disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400" :class="form.view !== 'preparation' ? 'border-green-700 bg-green-700 text-white' : 'border-gray-300 bg-white hover:bg-gray-100'" @click="setView('list')">制作進行</button>
               <template v-if="findMode">
                 <span class="flex items-center gap-1">一致するレコード:
@@ -398,7 +401,7 @@ function cellSaved(item, subject, payload) {
                   </select>
                 </label>
               </template>
-              <label v-if="form.view !== 'preparation' && !findMode" class="flex items-center gap-1">レイアウト:<select v-model="form.view" :disabled="!project.project_job_id || !preparation.media_imported" class="h-6 w-52 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="list">LIST</option><option value="intake">入稿チェック</option><option value="text_proof">文字校正</option><option value="composition_outsource">組版外注</option><option value="composition_initial_order">組版外注_初校 御中</option><option value="school_outing_problem">出稿表</option><option value="order_form">作図＆文字発注フォーム</option><option value="text_order">C&amp;C文字発注</option><option value="drawing_order">大連若葉作図発注書</option><option value="scan_order">原本スキャン発注書</option></select></label>
+              <label v-if="form.view !== 'preparation' && !findMode" class="flex items-center gap-1">レイアウト:<select v-model="form.view" :disabled="!ledgerEditable || !preparation.media_imported" class="h-6 w-52 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="list">LIST</option><option value="intake">入稿チェック</option><option value="text_proof">文字校正</option><option value="composition_outsource">組版外注</option><option value="composition_initial_order">組版外注_初校 御中</option><option value="school_outing_problem">出稿表</option><option value="order_form">作図＆文字発注フォーム</option><option value="text_order">C&amp;C文字発注</option><option value="drawing_order">大連若葉作図発注書</option><option value="scan_order">原本スキャン発注書</option></select></label>
               <span v-if="form.view === 'list'" class="flex items-center gap-1">表示方法の切り替え:
                 <button type="button" title="1レコード表示" aria-label="1レコード表示" class="border border-gray-400 px-2 py-0.5" :class="displayMode === 'single' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="setDisplayMode('single')">▤</button>
                 <button type="button" title="全レコード表示" aria-label="全レコード表示" class="border border-gray-400 px-2 py-0.5" :class="displayMode === 'list' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="setDisplayMode('list')">▦</button>
@@ -418,15 +421,20 @@ function cellSaved(item, subject, payload) {
               <select v-model="form.status" class="h-6 w-32 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="all">状態: すべて</option><option value="draft">下書き</option><option value="review_required">要確認</option></select>
               <select v-model.number="form.per_page" class="h-6 w-28 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option :value="25">25レコード／頁</option><option :value="50">50レコード／頁</option><option :value="75">75レコード／頁</option><option :value="100">100レコード／頁</option></select>
               <button class="h-6 border border-gray-500 bg-white px-4 hover:bg-gray-100">絞り込む</button>
-              <label class="ml-auto flex items-center gap-1 text-white">連携案件:<select v-model="projectLinkForm.project_job_id" :disabled="projectLinkLocked" class="h-6 w-72 border-gray-400 py-0 pl-2 pr-7 text-xs text-gray-800"><option v-if="!project.project_job_id" value="">未接続</option><option v-for="job in projectJobs" :key="job.id" :value="job.id">{{ job.jobcode ? `${job.jobcode} / ` : '' }}{{ job.title }}</option></select></label>
-              <button type="button" :disabled="projectLinkLocked" class="h-6 border border-gray-600 bg-gray-700 px-3 text-white disabled:opacity-40" @click="saveProjectLink">保存</button>
+              <label v-if="!project.is_test" class="ml-auto flex items-center gap-1 text-white">連携案件:<select v-model="projectLinkForm.project_job_id" :disabled="projectLinkLocked" class="h-6 w-72 border-gray-400 py-0 pl-2 pr-7 text-xs text-gray-800"><option v-if="!project.project_job_id" value="">未接続</option><option v-for="job in projectJobs" :key="job.id" :value="job.id">{{ job.jobcode ? `${job.jobcode} / ` : '' }}{{ job.title }}</option></select></label>
+              <button v-if="!project.is_test" type="button" :disabled="projectLinkLocked" class="h-6 border border-gray-600 bg-gray-700 px-3 text-white disabled:opacity-40" @click="saveProjectLink">保存</button>
             </form>
             <div v-if="reportViews.includes(form.view)" id="mginbon-report-controls" class="flex min-h-10 items-center border-t border-gray-400 bg-gray-100"></div>
           </div>
         </div>
       </section>
+      <div v-if="project.is_test" class="no-print flex items-center justify-between gap-3 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <strong>{{ project.year }}年 テスト版</strong>
+        <Link :href="route('coordinator.mginbon.index', { year: project.year, view: 'list' })" class="underline">通常版へ戻る</Link>
+      </div>
+      <Link v-else-if="testEditionYear" :href="route('coordinator.mginbon.index', { year: testEditionYear, trial: 1, view: 'list' })" class="no-print inline-block rounded border border-amber-400 bg-amber-50 px-3 py-1.5 text-sm font-semibold text-amber-950 hover:bg-amber-100">{{ testEditionYear }}年 テスト版を開く</Link>
       <FilenameBulkMenu v-if="filenameBulkOpen" :project="project" @close="filenameBulkOpen = false" @completed="router.reload({ preserveScroll: true })" />
-      <ConvenientSearchMenu v-if="findMode && convenientSearchOpen" :preview-count="previewCount" :previewing="previewing" :project-id="project.id" :current-criteria="currentFindCriteria" :display-mode="displayMode" :simulation-active="simulationActive" @apply="applyConvenientSearch" @restore="restoreConvenientSearch" @simulate="simulateFind" @retry="retrySimulation" @execute="executeFind" @close="convenientSearchOpen = false" />
+      <ConvenientSearchMenu v-if="findMode && convenientSearchOpen" :preview-count="previewCount" :previewing="previewing" :project-id="project.id" :test-edition="project.is_test" :current-criteria="currentFindCriteria" :display-mode="displayMode" :simulation-active="simulationActive" @apply="applyConvenientSearch" @restore="restoreConvenientSearch" @simulate="simulateFind" @retry="retrySimulation" @execute="executeFind" @close="convenientSearchOpen = false" />
       <div v-if="findMode && simulationActive" class="no-print flex items-center gap-3 border border-blue-400 bg-blue-50 px-3 py-2 text-xs text-blue-900"><strong>検索シミュレーション結果：{{ units.total }}件</strong><span>便利な検索窓を開いたまま結果を確認できます。</span><button type="button" class="ml-auto border border-amber-600 bg-white px-3 py-1 font-semibold text-amber-900" @click="retrySimulation">条件をやり直す</button></div>
       <div v-if="!findMode && searchConditionChips.length" class="no-print flex flex-wrap items-center gap-2 border border-teal-300 bg-teal-50 px-3 py-2 text-xs">
         <strong class="text-teal-900">現在の検索:</strong>
@@ -451,18 +459,18 @@ function cellSaved(item, subject, payload) {
           <button v-if="preparation.media_imported" type="button" class="rounded border border-green-700 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50" @click="setView('list')">制作進行LISTを開く</button>
         </div>
       </section>
-      <div v-if="showLedgerResults && !project.project_job_id" class="rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">この年度はSBWork案件へ未接続です。年度準備のみ可能です。上部から既存案件へ接続するか、銀本専用案件を作成してください。</div>
-      <div v-else-if="showLedgerResults && projectLinkLocked" class="rounded border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">工程データを利用済みのため、連携案件は変更・解除できません。</div>
+      <div v-if="showLedgerResults && !ledgerEditable" class="rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">この年度はSBWork案件へ未接続です。年度準備のみ可能です。上部から既存案件へ接続するか、銀本専用案件を作成してください。</div>
+      <div v-else-if="showLedgerResults && !project.is_test && projectLinkLocked" class="rounded border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">工程データを利用済みのため、連携案件は変更・解除できません。</div>
       <section v-if="showLedgerResults && form.view === 'intake'" class="grid min-w-[72rem] grid-cols-[17rem_1fr_17rem] items-center border-b border-[#54aaa8] bg-[#fbffd7] px-2 py-1">
-        <h1 class="text-center text-lg font-semibold">{{ project.year }}年　中学入試問題集</h1>
+        <h1 class="text-center text-lg font-semibold">{{ project.year }}年　中学入試問題集{{ project.is_test ? ' テスト版' : '' }}</h1>
         <div class="flex items-center justify-center gap-2"><span class="inline-block rounded-md border-2 border-green-600 bg-[#ccffcc] px-7 py-1 text-base font-bold">入稿チェック</span></div>
         <div class="text-right text-[11px] leading-tight text-gray-700"><div>{{ displayedRange }}（全{{ summary.total }}媒体）</div><div class="mt-0.5 font-semibold text-blue-800">検索対象合計　社外 scan {{ summary.intake_totals?.['scan:subcontracted'] ?? 0 }}・作図 {{ summary.intake_totals?.['drawing:subcontracted'] ?? 0 }}</div><div class="font-semibold text-blue-800">社内 scan {{ summary.intake_totals?.['scan:internal'] ?? 0 }}・作図 {{ summary.intake_totals?.['drawing:internal'] ?? 0 }}</div></div>
       </section>
-      <LedgerTableLayout v-if="showLedgerResults && form.view === 'list' && displayMode === 'table' && units.data.length" :units="visibleUnits" :columns="ledgerColumns" :actor-options="actorOptions" :project-linked="Boolean(project.project_job_id)" @saved="cellSaved" />
+      <LedgerTableLayout v-if="showLedgerResults && form.view === 'list' && displayMode === 'table' && units.data.length" :units="visibleUnits" :columns="ledgerColumns" :actor-options="actorOptions" :project-linked="ledgerEditable" @saved="cellSaved" />
       <section v-else-if="showLedgerResults && form.view !== 'preparation' && form.view !== 'text_proof' && units.data.length && !reportViews.includes(form.view)" class="bg-white">
         <article v-for="unit in visibleUnits" :key="`${unit.id}-${unit.items[0]?.id ?? 'empty'}`" class="border-b border-gray-700 first:border-t" :class="unit.items.length === 0 && form.view === 'list' ? 'mx-auto w-[54rem] max-w-full' : ''">
           <template v-if="form.view === 'intake'">
-            <IntakeCheckBlock v-for="item in unit.items" :key="item.id" :item="item" :unit="unit" :actor-options="actorOptions" :project-linked="Boolean(project.project_job_id)" />
+            <IntakeCheckBlock v-for="item in unit.items" :key="item.id" :item="item" :unit="unit" :actor-options="actorOptions" :project-linked="ledgerEditable" />
           </template>
           <section v-else-if="unit.items.length === 0" class="mx-auto grid min-h-8 w-[54rem] max-w-full grid-cols-[5.5rem_6.5rem_6rem_18rem_10rem_8rem] items-stretch text-xs">
             <div class="flex items-center justify-center border-r border-gray-300 bg-gray-500 text-white">{{ unit.mikuni_code }}</div>
@@ -508,7 +516,7 @@ function cellSaved(item, subject, payload) {
                   <tbody><tr v-for="subject in item.subjects" :key="subject.id" class="border-b border-white text-center last:border-b-0">
                     <th class="h-6 w-11 bg-white px-1 py-1 text-right text-xs font-semibold">{{ subject.name }}</th>
                     <td v-for="column in band.columns" :key="column.code" class="h-6 p-0 font-medium" :class="[columnClass(column.tone), columnBorderClass(column.tone), matchCellClass(item, column.type === 'stage' ? 'actor' : 'milestone', column.code, column.type === 'shared' ? '' : subject.code)]">
-                      <LedgerCellEditor :item="item" :subject="subject" :column="column" :task="task(subject, column.code)" :actor-options="actorOptions" :project-linked="Boolean(project.project_job_id)" @saved="cellSaved(item, subject, $event)" />
+                      <LedgerCellEditor :item="item" :subject="subject" :column="column" :task="task(subject, column.code)" :actor-options="actorOptions" :project-linked="ledgerEditable" @saved="cellSaved(item, subject, $event)" />
                     </td>
                   </tr></tbody>
                 </table>
@@ -517,10 +525,10 @@ function cellSaved(item, subject, payload) {
           </template>
         </article>
       </section>
-      <TextProofLayout v-else-if="showLedgerResults && units.data.length && form.view === 'text_proof'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="Boolean(project.project_job_id)" />
+      <TextProofLayout v-else-if="showLedgerResults && units.data.length && form.view === 'text_proof'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="ledgerEditable" />
       <CompositionOutsourceLayout v-else-if="showLedgerResults && units.data.length && form.view === 'composition_outsource'" :project="project" :units="sortedMediaUnits" />
       <CompositionInitialOrderLayout v-else-if="showLedgerResults && units.data.length && form.view === 'composition_initial_order'" :project="project" :units="sortedMediaUnits" />
-      <SchoolOutingReportLayout v-else-if="showLedgerResults && units.data.length && form.view === 'school_outing_problem'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="Boolean(project.project_job_id)" />
+      <SchoolOutingReportLayout v-else-if="showLedgerResults && units.data.length && form.view === 'school_outing_problem'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="ledgerEditable" />
       <OrderReportLayout v-else-if="showLedgerResults && units.data.length && reportViews.includes(form.view)" :type="form.view" :project="project" :units="sortedMediaUnits" :summary-totals="summary.intake_totals" />
       <div v-else-if="showLedgerResults && form.view !== 'preparation'" class="rounded bg-white p-8 text-center text-sm text-gray-500 shadow">条件に一致する学校はありません。</div>
       <nav v-if="showLedgerResults && form.view !== 'preparation' && units.links.length > 3" class="no-print flex flex-wrap justify-center gap-1"><template v-for="link in units.links" :key="`${link.label}-${link.url}`"><Link v-if="link.url" :href="link.url" preserve-scroll class="rounded border px-3 py-1.5 text-sm" :class="link.active ? 'border-green-600 bg-green-600 text-white' : 'bg-white'">{{ paginationLabel(link.label) }}</Link><span v-else class="rounded border bg-gray-50 px-3 py-1.5 text-sm text-gray-400">{{ paginationLabel(link.label) }}</span></template></nav>

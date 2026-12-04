@@ -8,7 +8,8 @@ const props = defineProps({
   dimension: { type: String, required: true },
   rows: { type: Array, default: () => [] },
 });
-const form = reactive({ year: props.project.year, dimension: props.dimension });
+const editionQuery = computed(() => ({ year: props.project.year, ...(props.project.is_test ? { trial: 1 } : {}) }));
+const form = reactive({ ...editionQuery.value, dimension: props.dimension });
 const dimensions = [
   ['school', '学校'], ['media', '媒体'], ['subject', '教科'],
   ['stage', '工程'], ['actor', '担当者'], ['subcontractor', '外注先'],
@@ -49,8 +50,8 @@ const search = () => router.get(route('coordinator.mginbon.aggregations.index'),
   <div class="min-h-screen bg-gray-100 p-3">
     <div class="mx-auto max-w-7xl space-y-3">
       <header class="flex flex-wrap items-center gap-3 rounded border border-gray-300 bg-white px-4 py-3 shadow-sm">
-        <Link :href="route('coordinator.mginbon.index', { year: project.year })" class="rounded border bg-gray-100 px-3 py-1.5 text-sm hover:bg-gray-200">← 銀本進行</Link>
-        <h1 class="text-xl font-semibold text-gray-800">MGinbon 集計</h1>
+        <Link :href="route('coordinator.mginbon.index', editionQuery)" class="rounded border bg-gray-100 px-3 py-1.5 text-sm hover:bg-gray-200">← 銀本進行</Link>
+        <h1 class="text-xl font-semibold text-gray-800">MGinbon 集計{{ project.is_test ? '（テスト版）' : '' }}</h1>
         <select v-model.number="form.year" class="ml-auto rounded border-gray-300 text-sm" @change="search">
           <option v-for="row in projects" :key="row.id" :value="row.year">{{ row.year }}年</option>
         </select>

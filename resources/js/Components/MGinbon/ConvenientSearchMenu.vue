@@ -5,6 +5,7 @@ import axios from 'axios';
 const props = defineProps({
   previewCount: { type: Number, default: null }, previewing: { type: Boolean, default: false },
   projectId: { type: Number, required: true }, currentCriteria: { type: Object, required: true },
+  testEdition: { type: Boolean, default: false },
   displayMode: { type: String, default: 'list' }, simulationActive: { type: Boolean, default: false },
 });
 const emit = defineEmits(['apply', 'restore', 'simulate', 'retry', 'execute', 'close']);
@@ -78,7 +79,7 @@ async function saveCurrent(criteria = props.currentCriteria, name = saveName.val
   saving.value = true; libraryError.value = '';
   try {
     await axios.post(route('coordinator.mginbon.saved_searches.store'), {
-      project_id: saveAllYears.value ? null : props.projectId, name: name.trim(), description: saveDescription.value || null,
+      project_id: saveAllYears.value && !props.testEdition ? null : props.projectId, name: name.trim(), description: saveDescription.value || null,
       scope: saveScope.value, criteria, display_mode: props.displayMode,
     });
     saveName.value = ''; saveDescription.value = ''; await loadLibrary('saved');
@@ -149,7 +150,7 @@ function applyAnomaly(rule) { emit('apply', { mode: combineMode.value, request: 
           <label>検索名<input v-model="saveName" type="text" maxlength="100" class="mt-1 block h-8 w-48 text-xs" placeholder="例：今週の入稿確認" /></label>
           <label>説明<input v-model="saveDescription" type="text" maxlength="500" class="mt-1 block h-8 w-64 text-xs" /></label>
           <label>公開範囲<select v-model="saveScope" class="mt-1 block h-8 py-0 text-xs"><option value="personal">個人用</option><option value="shared">共有</option></select></label>
-          <label class="flex h-8 items-center gap-1"><input v-model="saveAllYears" type="checkbox" />全年度共通</label>
+          <label v-if="!testEdition" class="flex h-8 items-center gap-1"><input v-model="saveAllYears" type="checkbox" />全年度共通</label>
           <button type="button" :disabled="saving || !saveName.trim() || !hasCurrentConditions" class="h-8 bg-teal-700 px-4 text-white disabled:opacity-40" @click="saveCurrent()">{{ saving ? '保存中…' : 'お気に入りに保存' }}</button>
         </div>
         <p v-if="!hasCurrentConditions" class="text-amber-700">保存するには、先に検索条件を1つ以上選んでください。</p>

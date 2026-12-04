@@ -8,7 +8,6 @@ use App\Models\MGinbon\MGinbonItem;
 use App\Models\Subcontractor;
 use App\Models\User;
 use App\Models\ProjectJob;
-use App\Services\ProjectJobAssigneeOptions;
 use App\Services\MGinbon\MGinbonStageActorOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
@@ -21,20 +20,21 @@ use Inertia\Response;
 
 class MGinbonItemController extends Controller
 {
-    public function show(Request $request, MGinbonItem $item, ProjectJobAssigneeOptions $assigneeOptions, MGinbonStageActorOptions $stageActorOptions): Response
+    public function show(Request $request, MGinbonItem $item, MGinbonProjectAccess $access, MGinbonStageActorOptions $stageActorOptions): Response
     {
         $data = $this->itemData($item->id);
         abort_unless($data, 404);
 
-        $actorOptions = ['users' => collect(), 'subcontractors' => collect()];
+        $project = $access->projectForItem($item->id);
+        $projectJob = $project->project_job_id ? ProjectJob::find($project->project_job_id) : null;
+        $actorOptions = $stageActorOptions->base($project, $projectJob, $request->user());
         $actorOptionsByStage = [];
-        if ($data['project_job_id'] && ($projectJob = ProjectJob::find($data['project_job_id']))) {
-            $actorOptions = $assigneeOptions->for($projectJob, $request->user());
-            $actorOptionsByStage = $stageActorOptions->forProject(\App\Models\MGinbon\MGinbonProject::findOrFail($data['project_id']), $projectJob, $request->user());
+        if ($project->is_test || $projectJob) {
+            $actorOptionsByStage = $stageActorOptions->forProject($project, $projectJob, $request->user(), $actorOptions);
         }
 
         return Inertia::render('Coordinator/MGinbon/ItemShow', [
-            'item' => $data,
+            'item' => [...$data, 'is_test' => $project->is_test],
             'stageDefinitions' => DB::connection('mginbon')->table('mginbon_stage_definitions as stages')
                 ->join('mginbon_production_units as units', 'units.mginbon_project_id', '=', 'stages.mginbon_project_id')
                 ->join('mginbon_items as items', 'items.mginbon_production_unit_id', '=', 'units.id')
@@ -56,7 +56,7 @@ class MGinbonItemController extends Controller
 
     public function update(Request $request, MGinbonItem $item, MGinbonProjectAccess $access): RedirectResponse
     {
-        $access->requireLinked($access->projectForItem($item->id));
+        $access->requireLedgerEdits($access->projectForItem($item->id));
         $validated = $request->validate([
             'updated_at' => ['required', 'string'],
             'display_name' => ['required', 'string', 'max:300'],
@@ -121,7 +121,7 @@ class MGinbonItemController extends Controller
 
     public function updateIntakeCheck(Request $request, MGinbonItem $item, MGinbonProjectAccess $access): JsonResponse
     {
-        $access->requireLinked($access->projectForItem($item->id));
+        $access->requireLedgerEdits($access->projectForItem($item->id));
         $validated = $request->validate([
             'updated_at' => ['required', 'string'],
             'note' => ['nullable', 'string', 'max:5000'],

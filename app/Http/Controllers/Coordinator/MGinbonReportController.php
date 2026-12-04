@@ -17,6 +17,7 @@ class MGinbonReportController extends Controller
     public function textInput(Request $request): Response
     {
         $validated = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'items' => ['required', 'string', 'max:2000'],
         ]);
@@ -27,7 +28,7 @@ class MGinbonReportController extends Controller
         }
 
         $db = DB::connection('mginbon');
-        $project = MGinbonProject::query()->where('year', $validated['year'])->firstOrFail();
+        $project = MGinbonProject::edition($request->boolean('trial'))->where('year', $validated['year'])->firstOrFail();
         $items = $db->table('mginbon_items as items')
             ->join('mginbon_production_units as units', 'units.id', '=', 'items.mginbon_production_unit_id')
             ->join('mginbon_media_types as media', 'media.id', '=', 'items.mginbon_media_type_id')
@@ -81,7 +82,7 @@ class MGinbonReportController extends Controller
         });
 
         return Inertia::render('Coordinator/MGinbon/Reports/TextInput', [
-            'project' => ['year' => $project->year, 'name' => $project->name],
+            'project' => ['year' => $project->year, 'name' => $project->name, 'is_test' => $project->is_test],
             'rows' => $rows,
             'printedAt' => now()->format('Y/m/d H:i'),
         ]);

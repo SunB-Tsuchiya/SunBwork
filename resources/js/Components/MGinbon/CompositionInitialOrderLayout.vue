@@ -40,13 +40,13 @@ onBeforeUnmount(clearPrintMode);
     </Teleport>
 
     <div class="screen-composition-order w-[60rem]">
-      <header class="border-b-2 border-cyan-700 bg-cyan-100 px-4 py-2 text-center text-lg font-semibold">{{ project.year }}年　中学入試問題集　初校組　発注書</header>
+      <header class="border-b-2 border-cyan-700 bg-cyan-100 px-4 py-2 text-center text-lg font-semibold">{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}　中学入試問題集　初校組　発注書</header>
       <CompositionInitialOrderRecord v-for="{ unit, item } in records" :key="item.id" :unit="unit" :item="item" selectable :selected="selected.includes(item.id)" @toggle="toggle(item.id, $event)" />
     </div>
 
     <div class="print-composition-order">
       <section v-for="(page, pageIndex) in printPages" :key="pageIndex" class="composition-print-sheet">
-        <header class="border-b-2 border-cyan-700 bg-cyan-100 px-4 py-2 text-center text-lg font-semibold">{{ project.year }}年　中学入試問題集　初校組　発注書</header>
+        <header class="border-b-2 border-cyan-700 bg-cyan-100 px-4 py-2 text-center text-lg font-semibold">{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}　中学入試問題集　初校組　発注書</header>
         <CompositionInitialOrderRecord v-for="{ unit, item } in page" :key="item.id" :unit="unit" :item="item" />
         <footer class="mt-auto flex border-t border-gray-500 pt-2 text-[9px]"><b>株式会社サン・ブレーン</b><span class="ml-auto">{{ pageIndex + 1 }}/{{ printPages.length }}</span></footer>
       </section>

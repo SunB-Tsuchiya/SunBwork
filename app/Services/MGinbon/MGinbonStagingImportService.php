@@ -29,7 +29,7 @@ class MGinbonStagingImportService
         }
 
         return DB::connection('mginbon')->transaction(function () use ($path, $year, $userId, $preview) {
-            $project = MGinbonProject::firstOrCreate(
+            $project = MGinbonProject::edition()->firstOrCreate(
                 ['year' => $year],
                 [
                     'name' => "{$year}年 中学入試問題集",

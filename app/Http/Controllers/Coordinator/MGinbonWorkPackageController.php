@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Coordinator;
 use App\Http\Controllers\Controller;
 use App\Services\MGinbon\MGinbonProjectAccess;
 use App\Services\MGinbon\MGinbonStageActorOptions;
-use App\Models\MGinbon\MGinbonProject;
 use App\Models\MGinbon\MGinbonItem;
 use App\Models\ProjectJob;
 use App\Models\Subcontractor;
@@ -18,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class MGinbonWorkPackageController extends Controller
 {
-    public function store(Request $request, MGinbonItem $item, MGinbonStageActorOptions $stageActorOptions): JsonResponse|RedirectResponse
+    public function store(Request $request, MGinbonItem $item, MGinbonStageActorOptions $stageActorOptions, MGinbonProjectAccess $access): JsonResponse|RedirectResponse
     {
         $validated = $request->validate([
             'stage_definition_id' => ['required', 'integer'],
@@ -35,17 +34,15 @@ class MGinbonWorkPackageController extends Controller
             && ctype_digit((string) $targetId)), 422);
 
         $db = DB::connection('mginbon');
-        $unit = $db->table('mginbon_production_units')->where('id', $item->mginbon_production_unit_id)->first();
-        $project = $unit ? $db->table('mginbon_projects')->where('id', $unit->mginbon_project_id)->first() : null;
-        abort_unless($project?->project_job_id, 422, '先に銀本年度をSBWork案件へ接続してください。');
-        $projectJob = ProjectJob::findOrFail($project->project_job_id);
-        $projectModel = MGinbonProject::findOrFail($project->id);
+        $project = $access->projectForItem($item->id);
+        $access->requireLedgerEdits($project);
+        $projectJob = $project->is_test ? null : ProjectJob::findOrFail($project->project_job_id);
         $stageForOptions = $db->table('mginbon_stage_definitions')->where('id', $validated['stage_definition_id'])
             ->where('mginbon_project_id', $project->id)->where('is_active', true)->first();
         abort_unless($stageForOptions, 422, '対象工程が見つかりません。');
         $target = null;
         if (! $clearing) {
-            abort_unless($stageActorOptions->allows($projectModel, $projectJob, $request->user(), $stageForOptions->code, $targetType, (int) $targetId),
+            abort_unless($stageActorOptions->allows($project, $projectJob, $request->user(), $stageForOptions->code, $targetType, (int) $targetId),
                 422, 'この工程へ設定できない担当者です。値一覧の担当区分を確認してください。');
             $target = $targetType === 'user'
                 ? User::withGhosts()->findOrFail((int) $targetId)

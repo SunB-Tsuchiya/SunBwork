@@ -15,6 +15,7 @@ class MGinbonProjectLinkController extends Controller
 {
     public function create(Request $request, MGinbonProject $project): RedirectResponse
     {
+        abort_if($project->is_test, 422, 'テスト版はSBWork案件へ接続できません。');
         abort_if($project->project_job_id, 422, 'すでにSBWork案件へ接続されています。');
         $companyId = $request->user()?->user_role === 'superadmin'
             ? session('superadmin_context.company_id') : $request->user()?->company_id;
@@ -52,6 +53,7 @@ class MGinbonProjectLinkController extends Controller
 
     public function update(Request $request, MGinbonProject $project, MGinbonProjectAccess $access): RedirectResponse
     {
+        abort_if($project->is_test, 422, 'テスト版はSBWork案件へ接続できません。');
         $validated = $request->validate(['project_job_id' => ['nullable', 'integer', 'exists:project_jobs,id']]);
         $companyId = $request->user()?->user_role === 'superadmin'
             ? session('superadmin_context.company_id') : $request->user()?->company_id;

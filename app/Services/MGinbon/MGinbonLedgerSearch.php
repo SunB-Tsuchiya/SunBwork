@@ -445,7 +445,9 @@ class MGinbonLedgerSearch
                 $duplicates->select($duplicateColumn)
                     ->from('mginbon_items as duplicate_items')
                     ->join('mginbon_production_units as duplicate_units', 'duplicate_units.id', '=', 'duplicate_items.mginbon_production_unit_id')
-                    ->join('mginbon_media_types as duplicate_media', 'duplicate_media.id', '=', 'duplicate_items.mginbon_media_type_id')
+                    ->join('mginbon_media_types as duplicate_media', 'duplicate_media.id', '=', 'duplicate_items.mginbon_media_type_id');
+                $this->scopeDuplicateEdition($duplicates);
+                $duplicates
                     ->whereNotNull($duplicateColumn)
                     ->where($duplicateColumn, '<>', '')
                     ->groupBy($duplicateColumn)
@@ -458,6 +460,10 @@ class MGinbonLedgerSearch
             $query->whereIn($column, function (Builder $duplicates) {
                 $duplicates->select('duplicate_milestones.occurred_on')
                     ->from('mginbon_milestones as duplicate_milestones')
+                    ->join('mginbon_items as duplicate_items', 'duplicate_items.id', '=', 'duplicate_milestones.mginbon_item_id')
+                    ->join('mginbon_production_units as duplicate_units', 'duplicate_units.id', '=', 'duplicate_items.mginbon_production_unit_id');
+                $this->scopeDuplicateEdition($duplicates);
+                $duplicates
                     ->whereNotNull('duplicate_milestones.occurred_on')
                     ->groupBy('duplicate_milestones.occurred_on')
                     ->havingRaw('COUNT(*) > 1');
@@ -466,6 +472,18 @@ class MGinbonLedgerSearch
         }
 
         $query->whereNotNull($column)->where($column, '<>', '');
+    }
+
+    private function scopeDuplicateEdition(Builder $query): void
+    {
+        $query->join('mginbon_projects as duplicate_projects', 'duplicate_projects.id', '=', 'duplicate_units.mginbon_project_id')
+            ->whereExists(function (Builder $edition) {
+                $edition->selectRaw('1')->from('mginbon_projects as current_project')
+                    ->whereColumn('current_project.id', 'units.mginbon_project_id')
+                    ->whereColumn('current_project.is_test', 'duplicate_projects.is_test')
+                    ->where(fn (Builder $scope) => $scope->where('current_project.is_test', false)
+                        ->orWhereColumn('current_project.id', 'duplicate_projects.id'));
+            });
     }
 
     private function normalizeComparable(string $value, bool $date): string

@@ -83,7 +83,7 @@ const timeline = stageRows.flatMap((row) => [
     <label v-if="selectable" class="no-print absolute -left-7 top-2"><input type="checkbox" :checked="selected" @change="emit('toggle', $event.target.checked)" /></label>
 
     <header class="grid grid-cols-[1fr_1.55fr_.72fr_.72fr] overflow-hidden rounded-xl border border-gray-500 text-[28px] leading-[44px]">
-      <b class="bg-gray-300 text-center">{{ project.year }}年</b>
+      <b class="bg-gray-300 text-center" :class="{ 'text-lg': project.is_test }">{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}</b>
       <b class="bg-gray-400 text-center">中学入試問題集</b>
       <b class="bg-black text-center text-white">{{ item.media_name }}</b>
       <span class="flex items-center justify-center bg-white px-1 text-center text-lg font-bold">

@@ -17,9 +17,9 @@ class MGinbonProjectAccess
         return MGinbonProject::findOrFail($projectId);
     }
 
-    public function requireLinked(MGinbonProject $project): void
+    public function requireLedgerEdits(MGinbonProject $project): void
     {
-        if (! $project->project_job_id) {
+        if (! $project->allowsLedgerEdits()) {
             throw ValidationException::withMessages(['project_job_id' => 'SBWork案件へ接続してから更新してください。LISTは接続前でも閲覧できます。']);
         }
     }

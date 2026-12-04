@@ -31,7 +31,7 @@ class MGinbonCellController extends Controller
 
     public function updateDate(Request $request, MGinbonItem $item, MGinbonProjectAccess $access): JsonResponse
     {
-        $access->requireLinked($access->projectForItem($item->id));
+        $access->requireLedgerEdits($access->projectForItem($item->id));
         $validated = $request->validate([
             'updated_at' => ['required', 'string'],
             'subject_id' => ['nullable', 'integer'],
@@ -100,7 +100,7 @@ class MGinbonCellController extends Controller
     public function updatePageCount(Request $request, MGinbonItem $item, MGinbonProjectAccess $access): JsonResponse
     {
         $project = $access->projectForItem($item->id);
-        $access->requireLinked($project);
+        $access->requireLedgerEdits($project);
         $validated = $request->validate([
             'subject_code' => ['required', 'string', 'in:'.implode(',', self::SUBJECT_CODES)],
             'page_type' => ['required', 'string', 'in:'.implode(',', self::PAGE_TYPES)],

@@ -34,7 +34,7 @@ const milestone = (item, subjectCode, code) => shortDate(subject(item, subjectCo
   <section class="w-[44rem] bg-white text-[12px] text-gray-900">
     <header class="grid grid-cols-[1fr_auto_1fr] items-center border-b border-[#54aaa8] bg-[#fbffd7] px-3 py-2">
       <div></div>
-      <h1 class="text-xl font-semibold">{{ project.year }}年　中学入試問題集</h1>
+      <h1 class="text-xl font-semibold">{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}　中学入試問題集</h1>
       <b class="justify-self-end rounded-lg border border-green-700 bg-green-100 px-4 py-1 text-lg">組版外注</b>
     </header>
 

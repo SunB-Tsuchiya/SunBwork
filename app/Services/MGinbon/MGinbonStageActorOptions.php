@@ -4,6 +4,7 @@ namespace App\Services\MGinbon;
 
 use App\Models\MGinbon\MGinbonProject;
 use App\Models\ProjectJob;
+use App\Models\Subcontractor;
 use App\Models\User;
 use App\Services\ProjectJobAssigneeOptions;
 use Illuminate\Support\Facades\DB;
@@ -29,10 +30,29 @@ class MGinbonStageActorOptions
 
     public function __construct(private readonly ProjectJobAssigneeOptions $projectOptions) {}
 
-    /** @return array{users: mixed, subcontractors: mixed, restricted: bool, value_list_code: ?string} */
-    public function forStage(MGinbonProject $project, ProjectJob $projectJob, User $actor, string $stageCode): array
+    public function base(MGinbonProject $project, ?ProjectJob $projectJob, User $actor): array
     {
-        $base = $this->projectOptions->for($projectJob, $actor);
+        if (! $project->is_test && $projectJob) {
+            return $this->projectOptions->for($projectJob, $actor);
+        }
+
+        $companyId = $actor->isSuperAdmin() ? session('superadmin_context.company_id') : $actor->company_id;
+        if (! $project->is_test || ! $companyId) {
+            return ['users' => collect(), 'subcontractors' => collect()];
+        }
+
+        return [
+            'users' => User::withGhosts()->where('company_id', $companyId)->ordered()->get(['id', 'name', 'is_ghost'])
+                ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'is_ghost' => (bool) $user->is_ghost]),
+            'subcontractors' => Subcontractor::query()->where('company_id', $companyId)->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Subcontractor $vendor) => ['id' => $vendor->id, 'name' => $vendor->name, 'is_subcontractor' => true]),
+        ];
+    }
+
+    /** @return array{users: mixed, subcontractors: mixed, restricted: bool, value_list_code: ?string} */
+    public function forStage(MGinbonProject $project, ?ProjectJob $projectJob, User $actor, string $stageCode, ?array $base = null): array
+    {
+        $base ??= $this->base($project, $projectJob, $actor);
         $listCode = self::LIST_BY_STAGE[$stageCode] ?? null;
         if (! $listCode) return [...$base, 'restricted' => false, 'value_list_code' => null];
 
@@ -60,14 +80,15 @@ class MGinbonStageActorOptions
     }
 
     /** @return array<string, array<string, mixed>> */
-    public function forProject(MGinbonProject $project, ProjectJob $projectJob, User $actor): array
+    public function forProject(MGinbonProject $project, ?ProjectJob $projectJob, User $actor, ?array $base = null): array
     {
+        $base ??= $this->base($project, $projectJob, $actor);
         return collect(array_keys(self::LIST_BY_STAGE))->mapWithKeys(
-            fn (string $stageCode) => [$stageCode => $this->forStage($project, $projectJob, $actor, $stageCode)]
+            fn (string $stageCode) => [$stageCode => $this->forStage($project, $projectJob, $actor, $stageCode, $base)]
         )->all();
     }
 
-    public function allows(MGinbonProject $project, ProjectJob $projectJob, User $actor, string $stageCode, string $type, int $id): bool
+    public function allows(MGinbonProject $project, ?ProjectJob $projectJob, User $actor, string $stageCode, string $type, int $id): bool
     {
         $options = $this->forStage($project, $projectJob, $actor, $stageCode);
         $rows = $type === 'user' ? $options['users'] : $options['subcontractors'];

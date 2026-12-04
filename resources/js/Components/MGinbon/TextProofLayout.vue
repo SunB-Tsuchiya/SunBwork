@@ -96,7 +96,7 @@ function cellSaved(item, subjectRow, payload) {
 <template>
   <section class="w-[64rem] min-w-[64rem] bg-white text-[12px] text-gray-900">
     <header class="border-b border-[#54aaa8] bg-[#fbffd7] px-3 py-2 text-center">
-      <h1 class="text-xl font-semibold">{{ project.year }}年　中学入試問題集　文字校正</h1>
+      <h1 class="text-xl font-semibold">{{ project.year }}年{{ project.is_test ? ' テスト版' : '' }}　中学入試問題集　文字校正</h1>
     </header>
 
     <article v-for="unit in preparedUnits" :key="unit.id" class="grid grid-cols-[17rem_25rem_22rem] border-b-2 border-gray-700">

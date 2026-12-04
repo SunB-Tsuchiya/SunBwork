@@ -85,7 +85,7 @@ class MGinbonAnnualImportController extends Controller
             throw ValidationException::withMessages(['token' => 'プレビューを読み込めませんでした。Excelを再度アップロードしてください。']);
         }
         if (! $cached || $cached['year'] !== (int) $data['year']) throw ValidationException::withMessages(['token' => 'プレビューの有効期限が切れました。Excelを再度アップロードしてください。']);
-        if (MGinbonProject::query()->where('year', $data['year'])->exists()) return back()->withErrors(['year' => '同年度は既に登録されています。']);
+        if (MGinbonProject::edition()->where('year', $data['year'])->exists()) return back()->withErrors(['year' => '同年度は既に登録されています。']);
         foreach (['mikuni_code' => 'Mコード', 'n_code' => 'Nコード'] as $key => $label) {
             $duplicates = collect($data['rows'])->pluck($key)->filter()->duplicates();
             if ($duplicates->isNotEmpty()) return back()->withErrors(['rows' => $label.'が重複しています: '.$duplicates->unique()->implode(', ')]);

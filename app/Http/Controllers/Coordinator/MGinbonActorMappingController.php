@@ -19,10 +19,11 @@ class MGinbonActorMappingController extends Controller
     public function index(Request $request): Response
     {
         $validated = $request->validate([
+            'trial' => ['sometimes', 'boolean'],
             'year' => ['nullable', 'integer'], 'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', Rule::in(['all', 'unresolved', 'resolved'])],
         ]);
-        $projects = MGinbonProject::query()->orderByDesc('year')->get(['id', 'year', 'name']);
+        $projects = MGinbonProject::edition($request->boolean('trial'))->orderByDesc('year')->get(['id', 'year', 'name', 'is_test']);
         $project = isset($validated['year']) ? $projects->firstWhere('year', (int) $validated['year']) : $projects->first();
         abort_unless($project, 404);
 
@@ -63,7 +64,7 @@ class MGinbonActorMappingController extends Controller
             'project' => $project, 'projects' => $projects,
             'mappings' => $query->orderByDesc('usage_count')->orderBy('participants.legacy_value')->get(),
             'users' => $users, 'subcontractors' => $subcontractors,
-            'filters' => ['year' => $project->year, 'search' => $search, 'status' => $status],
+            'filters' => ['year' => $project->year, ...($project->is_test ? ['trial' => 1] : []), 'search' => $search, 'status' => $status],
         ]);
     }
 
@@ -74,7 +75,7 @@ class MGinbonActorMappingController extends Controller
             'target' => ['required', 'string', 'max:100'],
         ]);
         $project = MGinbonProject::findOrFail($validated['project_id']);
-        $access->requireLinked($project);
+        $access->requireLedgerEdits($project);
         [$targetType, $targetId] = array_pad(explode(':', $validated['target'], 2), 2, null);
         abort_unless(in_array($targetType, ['user', 'subcontractor', 'ignore'], true), 422);
 

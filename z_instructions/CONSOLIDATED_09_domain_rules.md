@@ -834,6 +834,14 @@ class MyNSystemTest extends TestCase
 - 既存日付は初期状態で上書きしない。利用者が上書きを明示した場合だけ別日付を更新する。
 - 完了した設計・検証記録は `z_instructions/archived/MGINBON_FILENAME_BULK_PLAN1.md` と `z_instructions/archived/MGINBON_FILENAME_BULK_MANAGER1.md` を参照。
 
+## 銀本進行の2026年テスト版（2026-12-04）
+
+- `mginbon_projects` の `(year, is_test)` で版を識別する。通常URLは `year=2026`、テスト版は `year=2026&trial=1`。同じ年度をファイル名照合にも用いる。
+- `mginbon:create-test-edition 2026` は通常版の学校・媒体・教科・工程・ページ数などを専用DB内で複製する。既に作成済みのテスト版は再実行しても保持する。
+- テスト版は案件や割当への参照を持たず、仮担当変更は銀本内で完結する。担当選択肢は現在の会社の候補とテスト版の値一覧の設定に従う。
+- テスト版の検索・CSV・帳票・集計・値一覧をテスト版のプロジェクトに限定する。通常版の重複検索の集計対象は従来の通常年度とする。
+
+
 
 ## 年末調整・社員情報（SunA／総務）（2026-10-18）
 
