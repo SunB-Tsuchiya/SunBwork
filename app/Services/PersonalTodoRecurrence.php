@@ -15,7 +15,7 @@ class PersonalTodoRecurrence
     {
         $rule = array_key_exists('repeat_rule',$data) ? $data['repeat_rule'] : $item?->repeat_rule;
         if ($rule) {
-            if (($data['item_type'] ?? $item?->item_type) === 'event') $this->invalid('通常予定には繰り返しTODOを設定できません。');
+            if (! in_array($data['item_type'] ?? $item?->item_type, ['todo','deadline'], true)) $this->invalid('予定や日付メモには繰り返しTODOを設定できません。');
             $date = $data['start_date'] ?? null;
             if (!$date || $date < '1000-01-01') $this->invalid('繰り返す場合は期限日を入力してください。');
             if (($rule['until_date'] ?? null) && $rule['until_date'] < $date) $this->invalid('終了日は期限日以降にしてください。');

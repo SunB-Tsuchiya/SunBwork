@@ -366,6 +366,7 @@ class ChangelogSeeder extends Seeder
         $this->seedWorkloadTrialRebuild();
         $this->seedMGinbonFilenameBulk();
         (new MGinbonTestEditionChangelogSeeder())->run();
+        (new PersonalCalendarPlannerChangelogSeeder())->run();
         $this->seedMGinbonSmartSearch();
         $this->seedMGinbonCompositionOutsource();
         $this->seedMGinbonTextProof();

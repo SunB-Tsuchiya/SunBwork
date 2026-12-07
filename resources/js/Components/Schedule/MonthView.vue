@@ -4,6 +4,9 @@ import { useJapaneseHolidays } from '@/Composables/useJapaneseHolidays';
 
 const props = defineProps({
     selectableRange: { type: Boolean, default: false },
+    expanded: { type: Boolean, default: false },
+    eventsByDate: { type: Map, default: null },
+    selectedDate: { type: String, default: '' },
     year:         { type: Number, required: true },
     month:        { type: Number, required: true },  // 1-12
     events:       { type: Array,  default: () => [] },
@@ -11,7 +14,7 @@ const props = defineProps({
     rooms:        { type: Array,  default: () => [] },
 });
 
-const emit = defineEmits(['date-click', 'event-click', 'room-click', 'range-select']);
+const emit = defineEmits(['date-click', 'event-click', 'room-click', 'range-select', 'show-day']);
 
 const { isHoliday, holidayName, fetchHolidays } = useJapaneseHolidays();
 onMounted(fetchHolidays);
@@ -30,8 +33,8 @@ function finishRange(day) {
     dragStart.value='';dragEnd.value='';
 }
 function clearRange() { dragStart.value='';dragEnd.value=''; }
-function dateKey(day,event) { if(props.selectableRange && day && event.key === 'Enter' && event.target === event.currentTarget){event.preventDefault();emit('date-click',dateStr(day));} }
-function clickDate(day) { if(suppressClick){suppressClick=false;return;} if(day)emit('date-click',dateStr(day)); }
+function dateKey(day,event) { if((props.selectableRange || props.expanded) && day && (event.key === 'Enter' || event.key === ' ') && event.target === event.currentTarget){event.preventDefault();emit('date-click',dateStr(day),event.currentTarget);} }
+function clickDate(day,event) { if(suppressClick){suppressClick=false;return;} if(day)emit('date-click',dateStr(day),event?.currentTarget); }
 onMounted(()=>document.addEventListener('pointerup',clearRange));
 onUnmounted(()=>document.removeEventListener('pointerup',clearRange));
 
@@ -62,20 +65,20 @@ function dateStr(d) {
     return d.toLocaleDateString('sv-SE');
 }
 
-function eventsOnDate(d) {
-    if (!d) return [];
-    const ds = dateStr(d);
-    return props.events.filter(e => {
-        const s = new Date(e.starts_at).toLocaleDateString('sv-SE');
-        return s === ds;
-    }).sort((a, b) => Number(b._source === 'personal-work') - Number(a._source === 'personal-work')).slice(0, 3);
-}
-
-function remainingEventsOnDate(d) {
-    if (!d) return 0;
-    const ds = dateStr(d);
-    return Math.max(0, props.events.filter(e => new Date(e.starts_at).toLocaleDateString('sv-SE') === ds).length - 3);
-}
+const indexedEvents = computed(() => {
+    if (props.eventsByDate) return props.eventsByDate;
+    const index = new Map();
+    const ordered = [...props.events].sort((a, b) => Number(b._source === 'personal-work') - Number(a._source === 'personal-work'));
+    for (const event of ordered) {
+        const key = new Date(event.starts_at).toLocaleDateString('sv-SE');
+        const events = index.get(key) ?? [];
+        events.push(event);
+        index.set(key, events);
+    }
+    return index;
+});
+const eventsOnDate = day => indexedEvents.value.get(dateStr(day)) ?? [];
+const eventLimit = computed(() => props.expanded ? 5 : 3);
 
 function isToday(d) {
     if (!d) return false;
@@ -139,15 +142,19 @@ function fmtResTime(isoStr) {
         <!-- 日付グリッド -->
         <div v-for="(week, wi) in weeks" :key="wi" class="grid grid-cols-7">
             <div v-for="(day, di) in week" :key="di"
-                class="min-h-24 border-b border-r border-gray-100 p-1 last:border-r-0"
+                class="min-w-0 border-b border-r p-1 last:border-r-0"
                 :class="[
+                    expanded ? 'min-h-32 border-gray-200' : 'min-h-24 border-gray-100',
                     day ? 'cursor-pointer hover:bg-blue-50' : 'bg-gray-50',
+                    day && selectedDate === dateStr(day) ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : '',
                     isToday(day) ? 'bg-blue-50' : '',
                     selectableRange && day && dragStart && dateStr(day) >= [dragStart,dragEnd].sort()[0] && dateStr(day) <= [dragStart,dragEnd].sort()[1] ? 'bg-blue-100' : '',
                 ]"
                 @pointerdown="beginRange(day,$event)" @pointerenter="dragStart && day && (dragEnd=dateStr(day))" @pointerup="finishRange(day)"
-                :tabindex="selectableRange && day ? 0 : undefined" @keydown="dateKey(day,$event)"
-                @click="clickDate(day)">
+                :tabindex="(selectableRange || expanded) && day ? 0 : undefined"
+                :aria-label="expanded && day ? `${dateStr(day)}の予定を表示` : undefined"
+                @keydown="dateKey(day,$event)"
+                @click="clickDate(day,$event)">
                 <!-- 日付番号 -->
                 <div v-if="day" class="mb-1 flex h-6 w-6 items-center justify-center text-xs font-medium"
                     :class="[
@@ -160,14 +167,19 @@ function fmtResTime(isoStr) {
                 </div>
 
                 <!-- イベント -->
-                <div v-for="ev in eventsOnDate(day)" :key="ev.id"
+                <component :is="expanded ? 'button' : 'div'" v-for="ev in eventsOnDate(day).slice(0, eventLimit)" :key="ev.id"
+                    :type="expanded ? 'button' : undefined"
                     class="mb-0.5 cursor-pointer truncate rounded px-1 text-xs"
-                    :class="eventColor(ev)"
+                    :class="[eventColor(ev), expanded ? 'block w-full py-0.5 text-left' : '']"
                     :style="eventStyle(ev)"
                     @pointerdown.stop @click.stop="$emit('event-click', ev)">
                     {{ ev.title }}
-                </div>
-                <div v-if="remainingEventsOnDate(day)" class="text-[10px] text-gray-500">ほか {{ remainingEventsOnDate(day) }} 件</div>
+                </component>
+                <template v-if="eventsOnDate(day).length > eventLimit">
+                    <button v-if="expanded" type="button" class="rounded px-1 text-left text-xs font-medium text-blue-700 underline hover:bg-blue-100"
+                        @pointerdown.stop @click.stop="$emit('show-day', dateStr(day), $event.currentTarget)">ほか {{ eventsOnDate(day).length - eventLimit }} 件</button>
+                    <div v-else class="text-[10px] text-gray-500">ほか {{ eventsOnDate(day).length - eventLimit }} 件</div>
+                </template>
 
                 <!-- 会議室予約 -->
                 <div v-for="res in reservationsOnDate(day)" :key="'r' + res.id"

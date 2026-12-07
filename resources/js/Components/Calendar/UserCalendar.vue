@@ -8,7 +8,6 @@ import { usePersonalCalendarState } from '@/Composables/usePersonalCalendarState
 import PersonalTodoList from '@/Components/Calendar/PersonalTodoList.vue';
 import PersonalCalendarItemModal from '@/Components/Calendar/PersonalCalendarItemModal.vue';
 import PersonalMonthPlanner from '@/Components/Calendar/PersonalMonthPlanner.vue';
-import MonthView        from '@/Components/Schedule/MonthView.vue';
 import WeekView         from '@/Components/Schedule/WeekView.vue';
 import EventModal       from '@/Components/Schedule/EventModal.vue';
 import EventDetailModal from '@/Components/Schedule/EventDetailModal.vue';
@@ -54,7 +53,9 @@ const loading        = ref(false);
 const calendarError = ref('');
 const quickWorkColor = personalWorkColors.bg;
 const page = usePage();
-const personalState = usePersonalCalendarState({year:viewYear,month:viewMonth,currentDate,viewMode,enabled:computed(()=>props.personalMonthEnabled),ownerKey:computed(()=>`${page.props.auth?.user?.id}:${page.props.auth?.user?.company_id}`)});
+const monthSidebarOpen = ref(false);
+const calendarOwner = computed(() => `${page.props.auth?.user?.id ?? ''}:${page.props.auth?.user?.company_id ?? ''}`);
+const personalState = usePersonalCalendarState({year:viewYear,month:viewMonth,currentDate,viewMode,enabled:computed(()=>props.personalMonthEnabled),ownerKey:calendarOwner});
 let loadSequence = 0;
 
 // 日報マーカーをイベント形式に変換（MonthView 表示用）
@@ -642,11 +643,14 @@ async function saveWeekBreaks() {
 </script>
 
 <template>
-    <div v-if="personalWorkEnabled" class="flex flex-wrap gap-x-3 gap-y-1 border-b bg-white px-3 py-1 text-xs text-gray-600">
+    <div v-if="personalWorkEnabled" :class="{ 'mx-auto max-w-7xl': viewMode !== 'month' }" class="flex flex-wrap gap-x-3 gap-y-1 border-b bg-white px-3 py-1 text-xs text-gray-600">
         <span class="inline-flex items-center gap-1 font-medium"><i class="h-2.5 w-2.5 rounded-full border border-indigo-600" :style="{ backgroundColor: quickWorkColor }"></i>マイジョブ</span>
         <span v-if="calendarError" class="text-red-700" role="alert">{{ calendarError }}</span>
     </div>
     <CalendarShell
+        :class="{ 'mx-auto max-w-7xl': viewMode !== 'month' }"
+        :sidebar-visible="viewMode !== 'month' || monthSidebarOpen"
+        :page-scroll="viewMode === 'month'"
         :inert="Boolean(personalState.editor)||Boolean(absenceEditor)"
         :current-date="currentDate"
         :view-mode="viewMode"
@@ -661,6 +665,9 @@ async function saveWeekBreaks() {
 
         <!-- ── ツールバー追加ボタン ──────────────────────────────── -->
         <template #toolbar-extra>
+            <button v-if="viewMode === 'month'" type="button" :aria-expanded="monthSidebarOpen"
+                class="hidden rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-50 md:inline-flex"
+                @click="monthSidebarOpen = !monthSidebarOpen">{{ personalMonthEnabled ? 'ミニカレンダー・TODO' : 'ミニカレンダー' }}</button>
             <Link v-if="personalMonthEnabled" :href="personalState.todoHref" class="rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-50">個人TODO</Link>
             <button v-if="personalMonthEnabled" type="button" :aria-expanded="personalState.mobileOpen" class="rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 md:hidden" @click="personalState.openMobile">TODO {{ personalState.data.todo_total }}件</button>
             <button v-if="departmentWorkEnabled"
@@ -701,15 +708,10 @@ async function saveWeekBreaks() {
         <!-- ── カレンダー本体 ──────────────────────────────────────── -->
         <div v-if="personalMonthEnabled && personalState.mobileOpen" class="mb-3 md:hidden"><PersonalTodoList :state="personalState" /></div>
         <div v-if="viewMode!=='month'&&absenceEvents.some(e=>e.all_day)" class="mb-3 flex flex-wrap gap-2 rounded border border-pink-200 bg-pink-50 p-2" aria-label="終日の休暇予定"><button v-for="event in absenceEvents.filter(e=>e.all_day)" :key="event.id" type="button" class="rounded bg-white px-3 py-1.5 text-sm text-pink-800" @click="openDetail(event)">{{event._absence_plan.date}} {{event.title}}・終日</button></div>
-        <PersonalMonthPlanner v-if="viewMode === 'month' && personalMonthEnabled"
+        <PersonalMonthPlanner v-if="viewMode === 'month'"
             :year="viewYear" :month="viewMonth" :events="allEvents"
-            :state="personalState"
-            @event-click="openDetail" />
-        <MonthView v-else-if="viewMode === 'month'"
-            :year="viewYear" :month="viewMonth"
-            :events="allEvents"
-            @date-click="onMonthDateClick"
-            @event-click="openDetail" />
+            :state="personalState" :personal-enabled="personalMonthEnabled" :owner-key="calendarOwner"
+            @add-scheduled-event="onMonthDateClick" @event-click="openDetail" />
 
         <WeekView v-else-if="viewMode === 'week'"
             :start-date="weekStart"

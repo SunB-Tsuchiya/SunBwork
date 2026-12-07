@@ -26,12 +26,12 @@ defineProps({
 </script>
 
 <template>
-    <AppLayout title="カレンダー">
+    <AppLayout title="カレンダー" fluid>
         <template #header>
             <h2 class="text-base sm:text-xl font-semibold leading-tight text-gray-800">カレンダー</h2>
         </template>
 
-        <CalendarReminderBanner :reminders="calendarReminders" />
+        <div v-if="calendarReminders.length" class="mx-auto max-w-7xl"><CalendarReminderBanner :reminders="calendarReminders" /></div>
 
         <UserCalendar
             :absence-plans-enabled="absencePlansEnabled"

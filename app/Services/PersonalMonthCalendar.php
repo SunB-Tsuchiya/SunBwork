@@ -19,7 +19,7 @@ class PersonalMonthCalendar
     private function owned(User $user): Builder { return PersonalCalendarItem::forOwner($user); }
     private function validate(array $input): array {
         $d=Validator::make($input,[
-            'item_type'=>['required','in:event,deadline,todo'],'title'=>['required','string','max:255'],
+            'item_type'=>['required','in:event,memo,deadline,todo'],'title'=>['required','string','max:255'],
             'note'=>['nullable','string','max:2000'],'start_date'=>['nullable','date_format:Y-m-d','required_unless:item_type,todo'],
             'end_date'=>['nullable','date_format:Y-m-d','after_or_equal:start_date'],
             'start_time'=>['nullable','date_format:H:i'],'end_time'=>['nullable','date_format:H:i'],
@@ -30,6 +30,9 @@ class PersonalMonthCalendar
         ])->validate();
         $d=array_replace(['note'=>null,'start_date'=>null,'end_date'=>null,'start_time'=>null,'end_time'=>null],$d);
         $d['title']=trim(preg_replace('/[\s\x{3000}]+/u',' ',$d['title'])); if($d['title']==='') throw ValidationException::withMessages(['title'=>'名前を入力してください。']);
+        if ($d['item_type'] === 'memo' && (! $d['all_day'] || $d['start_time'] || $d['end_date'] || $d['end_time'])) {
+            throw ValidationException::withMessages(['start_date' => '日付メモは日付のみ指定できます。']);
+        }
         if($d['item_type']!=='event' && ($d['end_date'] || $d['end_time'])) throw ValidationException::withMessages(['end_date'=>'TODO・締め切りには終了日を指定できません。']);
         if(!$d['start_date'] && ($d['start_time'] || !$d['all_day'])) throw ValidationException::withMessages(['start_date'=>'時刻を指定する場合は日付も指定してください。']);
         if($d['all_day'] && ($d['start_time'] || $d['end_time'])) throw ValidationException::withMessages(['start_time'=>'終日の場合は時刻を空にしてください。']);
@@ -47,7 +50,7 @@ class PersonalMonthCalendar
     private function checkMetadata(User $user,array $data,?PersonalCalendarItem $existing=null):void {
         $type=$data['item_type'] ?? $existing?->item_type;
         $listId=$data['todo_list_id'] ?? (array_key_exists('todo_list_id',$data)?null:$existing?->todo_list_id);
-        if($type==='event' && ($listId || (array_key_exists('is_important',$data)?$data['is_important']:$existing?->is_important) || (array_key_exists('focus_date',$data)?$data['focus_date']:$existing?->focus_date) || (array_key_exists('steps',$data)?$data['steps']:$existing?->steps)))throw ValidationException::withMessages(['item_type'=>'TODOの整理情報があります。TODO画面で解除してから種類を変更してください。']);
+        if(in_array($type,['event','memo'],true) && ($listId || (array_key_exists('is_important',$data)?$data['is_important']:$existing?->is_important) || (array_key_exists('focus_date',$data)?$data['focus_date']:$existing?->focus_date) || (array_key_exists('steps',$data)?$data['steps']:$existing?->steps)))throw ValidationException::withMessages(['item_type'=>'TODOの整理情報があります。TODO画面で解除してから種類を変更してください。']);
         if($listId){
             $list=\App\Models\PersonalTodoList::forOwner($user)->whereKey($listId)->lockForUpdate()->first();
             if(!$list || ($list->archived_at && (int)$existing?->todo_list_id !== (int)$listId))throw ValidationException::withMessages(['todo_list_id'=>'本人の有効なリストを選択してください。']);
@@ -65,7 +68,7 @@ class PersonalMonthCalendar
         $row['is_important']=(bool)$item->is_important;$row['focus_date']=$item->focus_date?->format('Y-m-d');$row['is_my_day']=$row['focus_date']===Carbon::now('Asia/Tokyo')->toDateString();
         $row['steps']=$item->steps??[];$row['steps_done']=count(array_filter($row['steps'],fn($s)=>$s['completed']));
         $deadline=$row['start_date'] ? Carbon::parse($row['start_date'].' '.($row['start_time'] ?: '23:59:59'),'Asia/Tokyo') : null;
-        $row['overdue']=!$row['completed'] && $item->item_type!=='event' && $deadline && $deadline->lt(Carbon::now('Asia/Tokyo'));
+        $row['overdue']=!$row['completed'] && in_array($item->item_type,['deadline','todo'],true) && $deadline && $deadline->lt(Carbon::now('Asia/Tokyo'));
         return $row;
     }
     public function index(User $user,?int $context,array $input): array {
@@ -104,9 +107,13 @@ class PersonalMonthCalendar
             abort_unless($item->version===(int)$v,409,'ほかの画面で更新されています。入力を控えて再読み込みしてください。');
             if($operation==='delete'){$item->delete();return null;}
             if($operation==='complete'){
+                abort_if($item->item_type === 'memo', 422, '日付メモには完了状態がありません。');
                 $receipt=app(PersonalTodoRecurrence::class)->complete($item,(bool)$completed);
                 $item->completed_at=$completed?($item->completed_at??Carbon::now('Asia/Tokyo')):null;
             } else {
+                if ($data['item_type'] === 'memo' && $item->completed_at) {
+                    throw ValidationException::withMessages(['item_type' => '完了済みの項目は日付メモへ変更できません。']);
+                }
                 $changes=app(PersonalTodoRecurrence::class)->prepare($data,$item);
                 $this->checkMetadata($user,$changes,$item);$item->fill($changes);
             }

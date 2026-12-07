@@ -7,6 +7,8 @@ defineProps({
     viewMode:    { type: String, required: true },
     viewLabel:   { type: String, required: true },
     loading:     { type: Boolean, default: false },
+    sidebarVisible: { type: Boolean, default: true },
+    pageScroll: { type: Boolean, default: false },
 });
 
 defineEmits(['navigate', 'go-today', 'view-mode-change', 'mini-cal-select']);
@@ -18,10 +20,10 @@ provide('calendarScrollEl', scrollEl);
 
 <template>
     <!-- 2ペインレイアウト: 左サイドバー + 右メイン -->
-    <div class="flex" style="height: calc(100vh - 150px); min-height: 520px">
+    <div class="flex" :style="pageScroll ? undefined : { height: 'calc(100vh - 150px)', minHeight: '520px' }">
 
         <!-- ── 左サイドバー（md 未満で非表示） ──────────────────── -->
-        <div class="hidden md:flex w-52 shrink-0 border-r border-gray-200 bg-gray-50 flex-col overflow-y-auto">
+        <div v-if="sidebarVisible" class="hidden md:flex w-52 shrink-0 border-r border-gray-200 bg-gray-50 flex-col overflow-y-auto">
             <MiniCalendar :date="currentDate" @select="$emit('mini-cal-select', $event)" />
 
             <!-- 区切り -->
@@ -75,7 +77,7 @@ provide('calendarScrollEl', scrollEl);
             <div v-if="loading" class="flex-1 py-12 text-center text-sm text-gray-400">読み込み中…</div>
 
             <!-- カレンダー本体 -->
-            <div v-else ref="scrollEl" class="min-h-0 flex-1 overflow-auto p-3">
+            <div v-else ref="scrollEl" class="min-h-0 flex-1 p-3" :class="{ 'overflow-auto': !pageScroll }">
                 <slot />
             </div>
         </div>

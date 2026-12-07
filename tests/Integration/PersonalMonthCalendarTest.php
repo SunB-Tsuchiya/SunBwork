@@ -11,7 +11,14 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 require_once __DIR__.'/UnifiedMyJobCreateTest.php';
 class PersonalMonthCalendarTest extends UnifiedMyJobCreateTest
 {
-    protected function setUp():void {parent::setUp();(require dirname(__DIR__,2).'/database/migrations/2026_11_16_180001_create_personal_calendar_items.php')->up();Carbon::setTestNow(Carbon::parse('2026-11-16 10:00:00','Asia/Tokyo'));}
+    protected function setUp(): void
+    {
+        parent::setUp();
+        (require dirname(__DIR__, 2).'/database/migrations/2026_11_16_180001_create_personal_calendar_items.php')->up();
+        (require dirname(__DIR__, 2).'/database/migrations/2026_11_17_160001_add_personal_todo_workspace.php')->up();
+        (require dirname(__DIR__, 2).'/database/migrations/2026_11_17_200001_add_personal_todo_recurrence.php')->up();
+        Carbon::setTestNow(Carbon::parse('2026-11-16 10:00:00', 'Asia/Tokyo'));
+    }
     protected function tearDown():void {Carbon::setTestNow();parent::tearDown();}
     private function actor(array $extra=[]):User {return (new User)->forceFill($extra+['id'=>1,'company_id'=>1,'department_id'=>1,'user_role'=>'superadmin']);}
     private function svc():PersonalMonthCalendar{return app(PersonalMonthCalendar::class);}
@@ -65,6 +72,47 @@ class PersonalMonthCalendarTest extends UnifiedMyJobCreateTest
         ] as $bad){try{$svc->create($this->actor(),1,$this->itemData($bad));self::fail(json_encode($bad));}catch(ValidationException $e){self::assertNotEmpty($e->errors());}}
         try{$svc->index($this->actor(),1,['start'=>'2026-01-01','end'=>'2026-12-31']);self::fail();}catch(HttpException $e){self::assertSame(422,$e->getStatusCode());}
     }
+    public function test_dated_memo_is_private_and_remains_separate_from_todos(): void
+    {
+        $calendar = $this->svc();
+        $owner = $this->actor();
+        $data = $this->itemData(['item_type' => 'memo', 'title' => '見本提出日', 'start_date' => '2026-11-10']);
+        $memo = $calendar->create($owner, 1, $data)['item'];
+
+        self::assertSame('memo', $memo['item_type']);
+        self::assertSame('2026-11-10', $memo['start_date']);
+        self::assertFalse($memo['overdue']);
+        $range = $calendar->index($owner, 1, $this->range());
+        self::assertSame([$memo['id']], array_column($range['items'], 'id'));
+        self::assertSame([], $range['todos']);
+        self::assertSame([], $calendar->index($this->actor(['id' => 2]), 1, $this->range())['items']);
+
+        foreach ([
+            ['start_date' => null],
+            ['all_day' => false, 'start_time' => '09:00'],
+            ['repeat_rule' => ['frequency' => 'daily']],
+        ] as $invalid) {
+            try {
+                $calendar->create($owner, 1, array_replace($data, $invalid));
+                self::fail('The memo should reject task and time options.');
+            } catch (ValidationException $exception) {
+                self::assertNotEmpty($exception->errors());
+            }
+        }
+
+        try {
+            $calendar->mutate($owner, 1, $memo['id'], ['version' => $memo['version'], 'completed' => true], 'complete');
+            self::fail('A memo has no completion state.');
+        } catch (HttpException $exception) {
+            self::assertSame(422, $exception->getStatusCode());
+        }
+        $updated = $calendar->mutate($owner, 1, $memo['id'], [
+            ...$data, 'title' => '修正版の提出日', 'version' => $memo['version'],
+        ], 'update');
+        self::assertSame('修正版の提出日', $updated['title']);
+        self::assertFalse($updated['completed']);
+    }
+
     public function test_todo_pagination_preserves_undated_items():void {
         for($i=0;$i<32;$i++)$this->svc()->create($this->actor(),1,$this->itemData(['item_type'=>'todo','start_date'=>null,'title'=>'TODO '.$i]));
         $first=$this->svc()->index($this->actor(),1,$this->range());$second=$this->svc()->index($this->actor(),1,$this->range(['todo_page'=>2]));
