@@ -37,8 +37,8 @@ onMounted(() => nextTick(() => setTimeout(() => window.print(), 400)));
         <section v-for="t in tables" :key="t.team.id" class="team-page">
             <table class="sched">
                 <colgroup>
-                    <col style="width: 14mm" /><col style="width: 40mm" /><col style="width: 70mm" /><col style="width: 4mm" />
-                    <col style="width: 12mm" /><col style="width: 10mm" /><col style="width: 44mm" />
+                    <col style="width: 18mm" /><col style="width: 40mm" /><col style="width: 68mm" /><col style="width: 4mm" />
+                    <col style="width: 12mm" /><col style="width: 10mm" /><col style="width: 42mm" />
                 </colgroup>
                 <!-- thead は各ページに繰り返される。2枚目以降もチームと週が分かるように、見出しも thead に入れる -->
                 <thead>
@@ -82,8 +82,8 @@ onMounted(() => nextTick(() => setTimeout(() => window.print(), 400)));
 .print-root .sched th,
 .print-root .sched td {
     border: 0.3mm solid #444;
-    padding: 0.6mm 1mm;
-    vertical-align: top;
+    padding: 1.1mm 1mm 0.9mm;
+    vertical-align: middle;
     word-break: break-all;
 }
 .print-root .sched th {
@@ -92,6 +92,7 @@ onMounted(() => nextTick(() => setTimeout(() => window.print(), 400)));
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
 }
+/* 担当は「5文字＋空白」の氏名が1行に収まる幅にしている */
 .print-root .sched .who { font-weight: bold; }
 .print-root .sched th.title {
     border: none;
