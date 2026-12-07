@@ -59,7 +59,14 @@ function findGroup(uid) {
     return groups.value.find((g) => g.user_id === uid);
 }
 
-// ---- 印刷（別タブの印刷用ページ。A4縦）----
+// ---- 印刷プレビュー（別タブ。A4縦）----
+// プレビューで直した内容は別タブで保存されるので、知らせを受けたら一覧を読み直す
+function onStorage(e) {
+    if (e.key === 'weekly_schedule_changed') router.reload({ only: ['table'] });
+}
+onMounted(() => window.addEventListener('storage', onStorage));
+onBeforeUnmount(() => window.removeEventListener('storage', onStorage));
+
 function openPrint(team) {
     window.open(r('print', { team, week: props.week.start }), '_blank');
 }
@@ -224,10 +231,10 @@ onBeforeUnmount(destroySortables);
                 <div class="mb-2 flex flex-wrap items-center gap-3">
                     <p class="text-xs text-gray-500">★は新規入稿案件</p>
                     <button type="button" class="ml-auto rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" @click="openPrint(currentTeamId)">
-                        このチームを印刷
+                        このチームを印刷プレビュー
                     </button>
                     <button type="button" class="rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50" @click="openPrint('all')">
-                        全チームを印刷
+                        全チームを印刷プレビュー
                     </button>
                     <button
                         v-if="canEditAny"
