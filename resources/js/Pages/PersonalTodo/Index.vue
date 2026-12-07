@@ -73,7 +73,25 @@ onBeforeUnmount(()=>{seq++;selectionSeq++;window.removeEventListener('beforeunlo
                         <label class="flex items-center gap-1"><input type="checkbox" :checked="data.show_completed" @change="load({show_completed:$event.target.checked?1:0,page:1})" />完了も表示</label>
                     </div>
                 <p v-if="!data.items.length" class="py-6 text-sm text-gray-500">該当するTODOはありません。</p>
-                <ul class="divide-y"><li v-for="item in data.items" :key="item.id" class="flex items-start gap-2 py-3"><input type="checkbox" :checked="item.completed" :disabled="busy" :aria-label="item.title+'の完了切替'" class="mt-1" @change="patch(item,{},true)" /><button type="button" class="min-w-0 flex-1 text-left" @click="choose(item)"><span class="block break-words text-sm" :class="item.completed?'text-gray-400 line-through':''">{{item.title}}</span><span class="mt-1 block text-xs" :class="item.overdue?'text-red-700':'text-gray-500'">{{item.overdue?'期限超過・':''}}{{item.start_date||'期限未定'}} {{item.start_time||''}} {{item.is_my_day?'・今日やる':''}} {{item.steps.length?'・'+item.steps_done+'/'+item.steps.length:''}} {{item.repeat_label?'・'+item.repeat_label:''}}</span></button><div class="flex gap-1"><button type="button" :disabled="busy" :aria-label="item.title+'の今日やる切替'" class="rounded px-1 text-sm" :class="item.is_my_day?'text-blue-700':'text-gray-400'" @click="patch(item,{today:!item.is_my_day})">☀</button><button type="button" :disabled="busy" :aria-label="item.title+'の重要切替'" class="rounded px-1 text-lg" :class="item.is_important?'text-amber-600':'text-gray-400'" @click="patch(item,{is_important:!item.is_important})">{{item.is_important?'★':'☆'}}</button></div></li></ul>
+                <ul class="divide-y">
+                    <li v-for="item in data.items" :key="item.id" class="flex flex-wrap items-start gap-2 py-2">
+                        <button type="button" :disabled="busy"
+                            class="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded px-2 py-2 text-left hover:bg-blue-50 focus-visible:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
+                            :aria-label="'詳細を開く：'+item.title" @click="choose(item)">
+                            <span class="min-w-0 flex-1">
+                                <span class="block break-words text-sm" :class="item.completed?'text-gray-500 line-through':''">{{ item.title }}</span>
+                                <span class="mt-1 block text-xs" :class="item.overdue?'text-red-700':'text-gray-500'">{{ item.overdue?'期限超過・':'' }}{{ item.start_date||'期限未定' }} {{ item.start_time||'' }} {{ item.is_my_day?'・今日やる':'' }} {{ item.steps.length?'・'+item.steps_done+'/'+item.steps.length:'' }} {{ item.repeat_label?'・'+item.repeat_label:'' }}</span>
+                            </span>
+                            <span class="shrink-0 whitespace-nowrap text-xs font-medium text-blue-700" aria-hidden="true">詳細 ›</span>
+                        </button>
+                        <button type="button" :disabled="busy"
+                            class="shrink-0 whitespace-nowrap rounded border border-gray-300 px-2 py-1.5 text-xs font-medium text-gray-800 hover:border-blue-400 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-50"
+                            :aria-label="(item.completed?'未完了に戻す':'完了にする')+'：'+item.title" @click="patch(item,{},true)">
+                            {{ item.completed ? '未完了に戻す' : '完了にする' }}
+                        </button>
+                        <div class="flex gap-1"><button type="button" :disabled="busy" :aria-label="item.title+'の今日やる切替'" class="rounded px-1 text-sm" :class="item.is_my_day?'text-blue-700':'text-gray-400'" @click="patch(item,{today:!item.is_my_day})">☀</button><button type="button" :disabled="busy" :aria-label="item.title+'の重要切替'" class="rounded px-1 text-lg" :class="item.is_important?'text-amber-600':'text-gray-400'" @click="patch(item,{is_important:!item.is_important})">{{item.is_important?'★':'☆'}}</button></div>
+                    </li>
+                </ul>
                 <div v-if="data.last_page>1" class="mt-4 flex items-center justify-between text-sm"><button type="button" :disabled="data.page<=1" class="text-blue-700 disabled:text-gray-400" @click="load({page:data.page-1})">前へ</button><span>{{data.page}} / {{data.last_page}}</span><button type="button" :disabled="data.page>=data.last_page" class="text-blue-700 disabled:text-gray-400" @click="load({page:data.page+1})">次へ</button></div>
                 </section>
             </div>
