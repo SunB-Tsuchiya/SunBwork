@@ -1,0 +1,1 @@
+import{q as e,A as t,d as o,o as r}from"./app-CJb2HBhd.js";const _={__name:"Edit",setup(a){return e(()=>{t.get(route("workload_setting.index"),{},{replace:!0})}),(n,s)=>(r(),o("div"))}};export{_ as default};

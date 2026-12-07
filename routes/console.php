@@ -33,3 +33,6 @@ Schedule::command('work-jobs:sync-completions')->everyMinute()->withoutOverlappi
 
 // ポートフォリオ: アップ途中・変換途中・失敗のまま残った作品（24時間経過）を実体ファイルごと毎時削除
 Schedule::command('portfolio:prune-stale')->hourly()->withoutOverlapping();
+
+// 週間スケジュール（情報出版）: 毎週月曜 0:20 に、直前の週の内容を今週へコピーする（まだ行がない担当者の分だけ）
+Schedule::command('weekly-schedule:rollover')->weeklyOn(1, '00:20')->timezone('Asia/Tokyo')->withoutOverlapping();

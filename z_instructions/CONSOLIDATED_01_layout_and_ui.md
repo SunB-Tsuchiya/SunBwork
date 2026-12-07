@@ -429,5 +429,5 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 - タブは **User ナビ（`UserNavigationTabs.vue`）のみ**、「設定」の直前。表示条件は共有 prop `auth.canAccessWeeklySchedule`（`WeeklyScheduleAccess::canView`）。
 - **閲覧モード**（Excel 風の罫線表・担当者は rowspan）と**編集モード**（担当者ごとの見出し行＋入力行）を同じページで切り替える。編集は項目を離れたとき（blur）に変わった項目だけ PUT する（行単位 last-write-wins）。品目・クライアント・営業は `SuggestInput.vue`（候補＋自由入力）。手入力で品目・クライアントの文字が変わったら案件・クライアントとの紐づけは外す。
 - 並べ替えは sortablejs。**tbody ごとに1担当者**。見出し行・「＋行を追加」行は draggable ではないため、インデックスは `oldDraggableIndex` / `newDraggableIndex` を使い、`revertDom` は draggable 行だけで元の位置を求める（`Manage.vue` の `revertDom` と違い、全子要素が draggable ではない）。
-- **印刷ページ（`Print.vue`）は AppLayout を使わない独立レイアウト**（Portfolio/View と同じ例外）。`@page { size: A4 portrait; margin: 8mm }`、表幅 194mm、チームごとに `break-after: page`。`GET …/print?team=all|{id}&week=` を別タブで開いて自動で `window.print()`。
+- **印刷ページ（`Print.vue`）は AppLayout を使わない独立レイアウト**（Portfolio/View と同じ例外）。`@page { size: A4 portrait; margin: 8mm }`、表幅 194mm、チームごとに `break-after: page`。（2026-12-07）担当のセルは **rowspan で結合しない**（塊が丸ごと次ページへ送られて空きが出る）。担当名は全行に出し、切り替わりは太線。チーム名・週の見出しは thead に入れて各ページに繰り返す。列幅は 担当14/クライアント40/品目70/★4/営業12/頁10/備考44mm、備考は 6.5pt。`GET …/print?team=all|{id}&week=` を別タブで開いて自動で `window.print()`。
 - 週は**月曜起点**（`week_start`、cast は `'date:Y-m-d'`）。Vue の日付表示は `Date` に 'YYYY-MM-DD' 文字列を渡さず、`split('-')` で分解して使う（UTC 解釈による 1 日ずれ防止）。

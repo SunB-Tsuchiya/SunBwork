@@ -35,19 +35,21 @@ onMounted(() => nextTick(() => setTimeout(() => window.print(), 400)));
         </div>
 
         <section v-for="t in tables" :key="t.team.id" class="team-page">
-            <h1 class="mb-1 text-[11pt] font-bold">情報出版　週間スケジュール　{{ t.team.name }}　{{ weekLabel }}</h1>
             <table class="sched">
                 <colgroup>
-                    <col style="width: 16mm" /><col style="width: 30mm" /><col style="width: 46mm" /><col style="width: 5mm" />
-                    <col style="width: 16mm" /><col style="width: 13mm" /><col style="width: 68mm" />
+                    <col style="width: 14mm" /><col style="width: 40mm" /><col style="width: 70mm" /><col style="width: 4mm" />
+                    <col style="width: 12mm" /><col style="width: 10mm" /><col style="width: 44mm" />
                 </colgroup>
+                <!-- thead は各ページに繰り返される。2枚目以降もチームと週が分かるように、見出しも thead に入れる -->
                 <thead>
+                    <tr><th colspan="7" class="title">情報出版　週間スケジュール　{{ t.team.name }}　{{ weekLabel }}</th></tr>
                     <tr><th>担当</th><th>クライアント</th><th>品目</th><th>★</th><th>営業</th><th>頁数</th><th>備考</th></tr>
                 </thead>
                 <tbody>
                     <template v-for="g in visible(t)" :key="g.user_id">
-                        <tr v-for="(row, i) in g.rows" :key="row.id">
-                            <td v-if="i === 0" :rowspan="g.rows.length" class="who">{{ g.name }}</td>
+                        <!-- 担当のセルは結合しない（結合すると担当者の塊が丸ごと次ページへ送られ、空きが出る） -->
+                        <tr v-for="(row, i) in g.rows" :key="row.id" :class="{ 'person-start': i === 0 }">
+                            <td class="who">{{ g.name }}</td>
                             <td>{{ row.client_name }}</td>
                             <td>{{ row.item_name }}</td>
                             <td class="c">{{ row.is_new ? '★' : '' }}</td>
@@ -91,8 +93,15 @@ onMounted(() => nextTick(() => setTimeout(() => window.print(), 400)));
     print-color-adjust: exact;
 }
 .print-root .sched .who { font-weight: bold; }
+.print-root .sched th.title {
+    border: none;
+    background: #fff;
+    padding: 0 0 1mm;
+    font-size: 11pt;
+}
+.print-root .sched tr.person-start td { border-top: 0.8mm solid #000; }
 .print-root .sched .c { text-align: center; }
-.print-root .sched .note { white-space: pre-wrap; }
+.print-root .sched .note { white-space: pre-wrap; font-size: 6.5pt; line-height: 1.2; }
 .print-root .sched thead { display: table-header-group; }
 .print-root .sched tr { break-inside: avoid; }
 @media print {
