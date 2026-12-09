@@ -72,13 +72,28 @@ class PersonalTodoWorkspaceTest extends UnifiedMyJobCreateTest
         try{$this->svc()->reorder($this->actor(),1,['items'=>[['id'=>$one['id'],'version'=>1]]]);self::fail();}catch(HttpException $e){self::assertSame(409,$e->getStatusCode());}
         self::assertSame($before,PersonalTodoList::orderBy('id')->get()->toArray());
     }
-    public function test_workspace_owner_context_and_trial_gate_cover_all_new_resources():void {
+    public function test_workspace_owner_context_and_public_access_cover_all_resources():void {
         $list=$this->list();$row=$this->task();$other=$this->actor(['id'=>2]);
         self::assertSame([],$this->svc()->lists($other,1));self::assertSame(0,$this->svc()->workspace($other,1,[])['total']);
         foreach(['detail','meta'] as $method){try{$args=[$other,1,$row['id']];if($method==='meta')$args[]=['version'=>1,'is_important'=>true];$this->svc()->$method(...$args);self::fail();}catch(\Illuminate\Database\Eloquent\ModelNotFoundException $e){self::assertNotNull($e);}}
         try{$this->calendar()->create($other,1,$this->todoPayload(['todo_list_id'=>$list['id']]));self::fail();}catch(ValidationException $e){self::assertArrayHasKey('todo_list_id',$e->errors());}
-        foreach([$this->actor(['user_role'=>'user']),$this->actor(['department_id'=>2]),$this->actor(['company_id'=>2,'department_id'=>3])] as $denied){
-            foreach(['workspace','lists','settings'] as $method){try{$this->svc()->$method($denied,1,[]);self::fail();}catch(HttpException $e){self::assertSame(403,$e->getStatusCode());}}
+        $staff = $this->actor(['id' => 2, 'user_role' => 'user', 'department_id' => 2]);
+        $staffList = $this->list(['name' => '一般ユーザーのリスト'], $staff);
+        $staffTask = $this->calendar()->create($staff, 1, $this->todoPayload(['todo_list_id' => $staffList['id']]))['item'];
+        self::assertSame([$staffTask['id']], array_column($this->svc()->workspace($staff, 1, [])['items'], 'id'));
+        self::assertSame([$staffList['id']], array_column($this->svc()->lists($staff, 1), 'id'));
+        self::assertSame(0, $this->svc()->settings($staff, 1)['version']);
+        self::assertSame([$row['id']], array_column($this->svc()->workspace($this->actor(), 1, [])['items'], 'id'));
+
+        foreach ([$this->actor(['is_ghost' => true]), $this->actor(['company_id' => 2])] as $denied) {
+            foreach (['workspace', 'lists', 'settings'] as $method) {
+                try {
+                    $this->svc()->$method($denied, 1, []);
+                    self::fail('The account must not be allowed in this context.');
+                } catch (HttpException $exception) {
+                    self::assertSame(403, $exception->getStatusCode());
+                }
+            }
         }
         try{$this->svc()->settings($this->actor(),2);self::fail();}catch(HttpException $e){self::assertSame(403,$e->getStatusCode());}
     }

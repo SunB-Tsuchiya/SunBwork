@@ -12,8 +12,13 @@ use Illuminate\Validation\ValidationException;
 
 class PersonalMonthCalendar
 {
-    public function available(?User $user, ?int $context = null): bool {
-        return $user && $user->isSuperAdmin() && app(PersonalWorkSchedule::class)->canViewDepartmentWork($user,$context);
+    public function available(?User $user, ?int $context = null): bool
+    {
+        return $user
+            && (int) $user->getKey() > 0
+            && ! $user->is_ghost
+            && (int) $user->company_id > 0
+            && ($context === null || $context === (int) $user->company_id);
     }
     public function authorize(User $user, ?int $context): void { abort_unless($this->available($user,$context),403); }
     private function owned(User $user): Builder { return PersonalCalendarItem::forOwner($user); }

@@ -31,17 +31,51 @@ class PersonalMonthCalendarTest extends UnifiedMyJobCreateTest
         try{$svc->create($this->actor(),1,array_replace($data,['title'=>'違う内容']));self::fail();}catch(HttpException $e){self::assertSame(409,$e->getStatusCode());}
         self::assertStringNotContainsString('request_',json_encode($first['item']));self::assertSame(0,DB::table('personal_work_entries')->count());self::assertSame(1,DB::table('events')->count());
     }
-    public function test_private_cohort_scope_and_superadmin_pilot_apply_to_every_operation():void {
-        $svc=$this->svc();$id=$svc->create($this->actor(),1,$this->itemData())['item']['id'];
-        foreach([$this->actor(['user_role'=>'user']),$this->actor(['company_id'=>2,'department_id'=>3]),$this->actor(['department_id'=>2])] as $actor){
-            foreach(['read','create','update','complete','delete'] as $op){try{
-                if($op==='read')$svc->index($actor,null,$this->range());elseif($op==='create')$svc->create($actor,null,$this->itemData());else $svc->mutate($actor,null,$id,$this->itemData(['version'=>1,'completed'=>true]),$op);
-                self::fail('scope');}catch(HttpException $e){self::assertSame(403,$e->getStatusCode());}}
+    public function test_general_accounts_can_manage_only_their_own_calendar_items(): void
+    {
+        DB::table('users')->insert(['id' => 3, 'company_id' => 2, 'department_id' => 3]);
+        $calendar = $this->svc();
+        $staff = $this->actor(['id' => 2, 'user_role' => 'user']);
+        $otherCompany = $this->actor(['id' => 3, 'user_role' => 'user', 'company_id' => 2, 'department_id' => 3]);
+        $item = $calendar->create($staff, null, $this->itemData(['item_type' => 'todo', 'title' => '本人用']))['item'];
+        $other = $calendar->create($otherCompany, null, $this->itemData(['item_type' => 'memo', 'title' => '別会社の本人用']))['item'];
+        self::assertSame([$item['id']], array_column($calendar->index($staff, 1, $this->range())['items'], 'id'));
+        self::assertSame([$other['id']], array_column($calendar->index($otherCompany, null, $this->range())['items'], 'id'));
+        self::assertSame([], $calendar->index($this->actor(), null, $this->range())['items']);
+
+        $editors = [$this->actor(), $otherCompany];
+        foreach ($editors as $editor) {
+            foreach (['update', 'complete', 'delete'] as $operation) {
+                try {
+                    $calendar->mutate($editor, null, $item['id'], $this->itemData(['version' => 1, 'completed' => true]), $operation);
+                    self::fail('Another account must not be able to edit the item.');
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+                    self::assertNotNull($exception);
+                }
+            }
         }
-        self::assertSame([],$svc->index($this->actor(['id'=>2]),1,$this->range())['items']);
-        foreach(['update','complete','delete'] as $op){try{$svc->mutate($this->actor(['id'=>2]),1,$id,$this->itemData(['version'=>1,'completed'=>true]),$op);self::fail();}catch(\Illuminate\Database\Eloquent\ModelNotFoundException $e){self::assertNotNull($e);}}
-        try{$svc->index($this->actor(),2,$this->range());self::fail();}catch(HttpException $e){self::assertSame(403,$e->getStatusCode());}
+
+        $updated = $calendar->mutate($staff, 1, $item['id'], $this->itemData(['version' => 1, 'item_type' => 'todo', 'title' => '修正']), 'update');
+        self::assertSame('修正', $updated['title']);
+        $completed = $calendar->mutate($staff, 1, $item['id'], ['version' => $updated['version'], 'completed' => true], 'complete');
+        self::assertTrue($completed['completed']);
+        $calendar->mutate($staff, 1, $item['id'], ['version' => $completed['version']], 'delete');
+        self::assertSame([], $calendar->index($staff, 1, $this->range(['show_completed' => true]))['items']);
+
+        foreach ([
+            [$this->actor(['is_ghost' => true]), null],
+            [$this->actor(['company_id' => null]), null],
+            [$this->actor(), 2],
+        ] as [$denied, $context]) {
+            try {
+                $calendar->index($denied, $context, $this->range());
+                self::fail('The account must not be allowed in this context.');
+            } catch (HttpException $exception) {
+                self::assertSame(403, $exception->getStatusCode());
+            }
+        }
     }
+
     public function test_todo_list_is_not_limited_to_month_and_overdue_is_jst_end_of_day():void {
         $svc=$this->svc();$svc->create($this->actor(),1,$this->itemData(['item_type'=>'todo','start_date'=>null,'title'=>'期限未定']));
         $svc->create($this->actor(),1,$this->itemData(['item_type'=>'deadline','start_date'=>'2026-10-01','title'=>'過去期限']));

@@ -8,7 +8,11 @@ use Illuminate\Validation\{Rule,ValidationException};
 class PersonalAbsencePlans
 {
     public const KINDS=['paid_leave'=>'有休','half_am'=>'午前休','half_pm'=>'午後休','late'=>'遅刻','early_leave'=>'早退'];
-    public function available(?User $user,?int $context=null):bool {return app(PersonalMonthCalendar::class)->available($user,$context);}
+    public function available(?User $user, ?int $context = null): bool
+    {
+        return $user && $user->isSuperAdmin()
+            && app(PersonalWorkSchedule::class)->canViewDepartmentWork($user, $context);
+    }
     private function authorize(User $u,?int $context):void {abort_unless($this->available($u,$context),403);}
     private function invalid(string $field,string $text):never {throw ValidationException::withMessages([$field=>$text]);}
     public function kinds(int $company):array {
