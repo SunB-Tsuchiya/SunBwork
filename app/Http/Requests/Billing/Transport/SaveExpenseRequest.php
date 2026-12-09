@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * 交通費（月単位）の保存。画面で整形した値をサーバーでも同じ規則で整える。
- * 発生日は対象月の月初〜月末の範囲内のみ。
+ * 発生日は前月初日から対象月末まで。
  */
 class SaveExpenseRequest extends FormRequest
 {
@@ -93,10 +93,11 @@ class SaveExpenseRequest extends FormRequest
             if ($date !== null && ($date < $start || $date > $end)) {
                 $v->errors()->add('billing_date', '申請日は対象月の'.$start.'〜'.$end.'から選んでください。');
             }
+            [$occurrenceStart, $occurrenceEnd] = TransportExpense::occurrenceDateRange($this->input('billing_month'));
             foreach ($this->input('items', []) as $i => $it) {
                 $d = $it['occurrence_date'] ?? null;
-                if ($d && ($d < $start || $d > $end)) {
-                    $v->errors()->add("items.$i.occurrence_date", ($i + 1) . '行目の発生日は ' . $start . ' 〜 ' . $end . ' の範囲で入力してください。');
+                if ($d && ($d < $occurrenceStart || $d > $occurrenceEnd)) {
+                    $v->errors()->add("items.$i.occurrence_date", ($i + 1) . '行目の発生日は ' . $occurrenceStart . ' 〜 ' . $occurrenceEnd . ' の範囲で入力してください。');
                 }
             }
         });

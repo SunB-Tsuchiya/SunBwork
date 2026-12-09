@@ -62,11 +62,18 @@ class TransportExpense extends Model
         return in_array($this->status, [self::STATUS_DRAFT, self::STATUS_RETURNED], true);
     }
 
-    /** 対象月の月初・月末（'Y-m-d'）。例: 2026-08 → ['2026-08-01', '2026-08-31'] */
+    /** 対象月の月初・月末（'Y-m-d'） */
     public static function monthRange(string $ym): array
     {
-        $start = Carbon::createFromFormat('Y-m-d', $ym . '-01')->startOfDay();
-        return [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()];
+        $month = Carbon::createFromFormat('!Y-m-d', $ym . '-01', 'Asia/Tokyo');
+        return [$month->toDateString(), $month->endOfMonth()->toDateString()];
+    }
+
+    /** 発生日の入力範囲（前月初日から対象月末まで） */
+    public static function occurrenceDateRange(string $ym): array
+    {
+        $month = Carbon::createFromFormat('!Y-m-d', $ym . '-01', 'Asia/Tokyo');
+        return [$month->copy()->subMonth()->toDateString(), $month->endOfMonth()->toDateString()];
     }
 
     public function reviewer(): BelongsTo

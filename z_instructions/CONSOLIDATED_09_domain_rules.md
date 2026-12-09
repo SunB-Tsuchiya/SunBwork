@@ -860,7 +860,7 @@ class MyNSystemTest extends TestCase
 ## 交通費（TRAINS）（2026-10-20）
 
 - 配置: 両社共通（SunA には置かない）。`app/**/Billing/Transport`、`transport_*` テーブル。詳細設計は `z_instructions/TRAINS_PLAN2.md`、実績と後回しは `TRAINS_MANAGER2.md`。
-- 申請の単位は「ユーザー × 対象月 = 1 申請」（`transport_expenses`、`user_id + billing_month` に一意制約）。発生日は対象月の月初〜月末のみ（`SaveExpenseRequest`）。サーバーでも、全角整形・金額の整数化・往復の「片道×2」の検算を行う。
+- 申請の単位は「ユーザー × 対象月 = 1 申請」（`transport_expenses`、`user_id + billing_month` に一意制約）。発生日は前月初日から対象月末まで（`TransportExpense::occurrenceDateRange()` と `SaveExpenseRequest`）。月末までに出せなかった前月の利用分は、翌月分の申請に実際の発生日で追加できる（2026-12-10 確定）。サーバーでも、全角整形・金額の整数化・往復の「片道×2」の検算を行う。
 - 状態: 下書き → 申請済み →（受理／差戻し）→ 請求済み。遷移は `TransportExpenseWorkflow` だけで行う（操作の瞬間に状態を再確認、`transport_expense_events` に履歴、通知）。申請者が編集できるのは下書き・差戻しのみ。
 - 期限（月末ルール）: `TransportDeadline`。当月末日（JST の 23:59:59）を過ぎたら、新規の保存・自動保存・申請と、下書きの申請・取り下げは不可。差戻しされたものは期限後も直して再申請できる。総務・経理の受理・差戻し・請求済みは、期限の影響を受けない。期限後の画面は閲覧のみ（PDF/Excel の出力・下書きの削除は可）。
 - 期限後の申請: 申請者が依頼 → 総務・経理が許可・却下（`transport_deadline_extensions`: requested / granted / rejected）。許可された人のその月だけ期限が解除される。依頼・許可できるのは先月分まで（`config('transport.request_months_back')`）。総務・経理による依頼なしの直接の許可もできる。許可の記録（誰が・いつ・理由）が残る。

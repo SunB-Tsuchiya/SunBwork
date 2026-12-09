@@ -13,7 +13,7 @@ async function component(){
  b.onResolve({filter:/\.vue$/},()=>({path:'component',namespace:'mock'}));
  b.onResolve({filter:/^(axios|@inertiajs\/vue3)$/},a=>({path:a.path,namespace:'mock'}));
  b.onResolve({filter:/^@\//},a=>{let p=path.join(root,'resources/js',a.path.slice(2));return{path:fs.existsSync(p)?p:p+'.js'}});
- b.onLoad({filter:/.*/,namespace:'mock'},a=>({loader:'js',contents:a.path==='component'?`import {h}from'vue';export default{setup(p,{slots}){return()=>h('div',Object.values(slots).flatMap(s=>s()))}};`:a.path==='axios'?`export default{post:(url,body,options)=>new Promise((resolve,reject)=>globalThis.__transportAuto.push({url,body,options,resolve,reject}))};`:`export const router={on:()=>()=>{},post:(url,body,options)=>globalThis.__transportPosts.push({url,body,options}),get(){}};`}));
+ b.onLoad({filter:/.*/,namespace:'mock'},a=>({loader:'js',contents:a.path==='component'?`import {h}from'vue';export default{setup(p,{slots}){return()=>h('div',Object.values(slots).flatMap(s=>s()))}};`:a.path==='axios'?`export default{post:(url,body,options)=>new Promise((resolve,reject)=>globalThis.__transportAuto.push({url,body,options,resolve,reject}))};`:`export const Link='a';export const router={on:()=>()=>{},post:(url,body,options)=>globalThis.__transportPosts.push({url,body,options}),get(){}};`}));
  }}]});return require(outfile).default;
 }
 async function flush(){await Promise.resolve();await Promise.resolve();await vue.nextTick();}
@@ -33,10 +33,12 @@ function text(n){return n.text+n.children.map(text).join('');}
 (async()=>{
  const page=await component();
  const item={occurrence_date:'2026-11-19',destination:'訪問先',purpose:'outbound',station_from:'駅A',station_to:'駅B',fare_type:'ic',amount:200,base_amount:200};
- const props=vue.reactive({month:'2026-11',months:['2026-11'],periodStart:'2026-11-01',periodEnd:'2026-11-30',defaultBillingDate:'2026-11-20',purposes:{outbound:'往路'},statusLabels:{draft:'下書き',submitted:'申請済み'},expense:{id:1,status:'draft',billing_date:'2026-11-20',items:[item],events:[]},canEdit:true});
+ const props=vue.reactive({month:'2026-11',months:['2026-11'],periodStart:'2026-11-01',occurrenceStart:'2026-10-01',periodEnd:'2026-11-30',defaultBillingDate:'2026-11-20',purposes:{outbound:'往路'},statusLabels:{draft:'下書き',submitted:'申請済み'},expense:{id:1,status:'draft',billing_date:'2026-11-20',items:[item],events:[]},canEdit:true});
  const view=mount(page,props),state=global.__transportHarness;
  assert(state.billingDateManual.value);assert.equal(state.billingDate.value,'2026-11-20');state.billingDate.value='2026-11-30';await vue.nextTick();
  assert.equal(state.payload().billing_date,'2026-11-30');const input=nodes(view.host).find(n=>n.props.id==='transport-application-date');assert(input);assert.equal(input.value,'2026-11-30');assert.equal(input.props.min,'2026-11-01');assert.equal(input.props.max,'2026-11-30');
+ assert(text(view.host).includes('前月分まで入力できます'));
+ assert(text(view.host).includes('2026/10/01〜2026/11/30'));
  assert(text(view.host).includes('最終営業日（土日祝を除く）'));assert(text(view.host).includes('実際に送信した日時は別'));
  const auto=state.runAutosave();assert.equal(global.__transportAuto.length,1);assert.equal(global.__transportAuto[0].body.billing_date,'2026-11-30');
  state.billingDate.value='2026-11-27';await vue.nextTick();const manual=state.save();assert.equal(global.__transportPosts.length,0);assert(state.submitting.value);

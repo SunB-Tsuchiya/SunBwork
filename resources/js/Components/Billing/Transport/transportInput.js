@@ -8,14 +8,6 @@ const SEP_ONLY = new RegExp(`^[${SEP_CHARS}ー]$`);                       // 区
 const ROUTE_ONE = new RegExp(`^(.+?)\\s*[${SEP_CHARS}]\\s*(.+)$`);       // 「田端－市ヶ谷」
 const ROUTE_ONE_DASH = /^(.+?)\s+ー\s+(.+)$/;                            // 「ー」は駅名にも入るので、前後に空白があるときだけ区切りとして扱う
 
-/** 対象月 (YYYY-MM) の月初・月末 'YYYY-MM-DD' */
-export function monthRange(month) {
-    const [y, m] = month.split('-').map(Number);
-    const last = new Date(y, m, 0).getDate();
-    const p = (n) => String(n).padStart(2, '0');
-    return [`${y}-${p(m)}-01`, `${y}-${p(m)}-${p(last)}`];
-}
-
 /** Excel のシリアル値（例 46266）→ YYYY-MM-DD */
 function fromExcelSerial(n) {
     const d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
@@ -67,8 +59,7 @@ function splitFields(line) {
  * 位置ではなく中身で判断する（Excel の結合セルの空白は無視）。
  * 戻り値: [{ line, row, warnings }]
  */
-export function parsePaste(text, month, purposes) {
-    const [start, end] = monthRange(month);
+export function parsePaste(text, month, purposes, [start, end]) {
     const out = [];
     String(text ?? '').replace(/\r/g, '').split('\n').forEach((raw, idx) => {
         if (!raw.trim()) return;
@@ -120,7 +111,7 @@ export function parsePaste(text, month, purposes) {
 
         if (!destination) warnings.push('行先が読み取れません');
         if (!date) warnings.push('日付が読み取れません');
-        else if (date < start || date > end) warnings.push(`日付が対象月の範囲外です（${date}）`);
+        else if (date < start || date > end) warnings.push(`日付が入力できる範囲外です（${date}）`);
         if (!from || !to) warnings.push('区間が読み取れません');
         if (amount === null || amount <= 0) warnings.push('金額が読み取れません');
 

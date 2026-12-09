@@ -5,6 +5,8 @@ import { shortDate } from './transportNormalize';
 
 const props = defineProps({
     month:    { type: String, required: true },
+    periodStart: { type: String, required: true },
+    periodEnd: { type: String, required: true },
     purposes: { type: Object, required: true },
     hasRows:  { type: Boolean, default: false },   // 入力中の内容があるか（追加／置き換えの選択を出す）
 });
@@ -14,7 +16,7 @@ const text = ref('');
 const mode = ref('append');
 const excluded = ref(new Set());   // 取り込まない行（行番号）
 
-const parsed = computed(() => parsePaste(text.value, props.month, props.purposes));
+const parsed = computed(() => parsePaste(text.value, props.month, props.purposes, [props.periodStart, props.periodEnd]));
 watch(text, () => { excluded.value = new Set(); });
 
 const selected = computed(() => parsed.value.filter((p) => !excluded.value.has(p.line)));
@@ -91,7 +93,7 @@ function apply() {
                             </table>
                         </div>
                         <p v-if="warnCount" class="mt-1 text-xs text-gray-500">
-                            注意の行も取り込めます。取り込んだあとに、入力欄で直してください（日付が対象月の範囲外のままだと、保存できません）。
+                            注意の行も取り込めます。取り込んだあとに、入力欄で直してください。
                         </p>
                     </div>
                     <p v-else-if="text.trim()" class="text-sm text-red-600">読み取れる行がありません。</p>

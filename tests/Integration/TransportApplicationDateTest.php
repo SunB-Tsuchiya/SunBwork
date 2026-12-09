@@ -67,6 +67,19 @@ class TransportApplicationDateTest extends UnifiedMyJobCreateTest
         $b=$this->body();unset($b['billing_date']);$e=$this->persist($this->validated($b));self::assertSame('2026-11-30',$e->billing_date->format('Y-m-d'));
         $e=$this->persist($this->validated($this->body(['billing_date'=>'2026-11-27'])));self::assertSame('2026-11-27',$e->billing_date->format('Y-m-d'));self::assertSame(200,(int)$e->total_amount);
     }
+    public function test_transport_previous_month_occurrence_can_be_saved_with_a_current_month_document_date(): void
+    {
+        $body = $this->body();
+        $body['items'][0]['occurrence_date'] = '2026-10-01';
+        $expense = $this->persist($this->validated($body));
+
+        self::assertSame('2026-11-30', $expense->billing_date->toDateString());
+        self::assertSame('2026-10-01', $expense->items()->firstOrFail()->occurrence_date->toDateString());
+
+        $this->expectException(ValidationException::class);
+        $this->validated(['billing_date' => '2026-10-01'] + $body);
+    }
+
     public function test_transport_invalid_date_month_and_empty_date_never_change_saved_rows():void {
         $e=$this->persist($this->validated($this->body()));
         foreach(['2026-12-01','2026-10-31','2026-11-31','bad','']as$d){try{$this->persist($this->validated($this->body(['billing_date'=>$d])));self::fail('Invalid date accepted');}catch(ValidationException $x){self::assertArrayHasKey('billing_date',$x->errors());}}

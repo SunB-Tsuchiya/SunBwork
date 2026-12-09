@@ -157,6 +157,9 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'transport-expense-carryover-1') {
+            (new TransportCarryoverChangelogSeeder())->run();
+        }
         if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'iruka-calendar-return-1') {
             Changelog::updateOrCreate(['version' => 'iruka-calendar-return-1'], [
                 'title' => '会議・外出予定の終了後にイルカを在席へ更新',

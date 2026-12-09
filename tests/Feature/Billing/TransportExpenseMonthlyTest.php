@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** 交通費: 1ユーザー × 対象月 = 1申請、月初〜月末の範囲、状態遷移 */
+/** 交通費: 1ユーザー × 対象月 = 1申請、前月初日〜対象月末の範囲、状態遷移 */
 class TransportExpenseMonthlyTest extends TestCase
 {
     use RefreshDatabase;
@@ -76,14 +76,14 @@ class TransportExpenseMonthlyTest extends TestCase
         $this->assertCount(2, $e->items);
     }
 
-    public function test_発生日は対象月の範囲内のみ(): void
+    public function test_発生日は前月初日から対象月末まで(): void
     {
         $u = $this->actor();
-        foreach (['2026-07-31', '2026-09-01'] as $bad) {
+        foreach (['2026-06-30', '2026-09-01'] as $bad) {
             $this->actingAs($u)->post(route('user.billing.transport.store'), $this->payload([$this->item(['occurrence_date' => $bad])]))
                 ->assertSessionHasErrors('items.0.occurrence_date');
         }
-        foreach (['2026-08-01', '2026-08-31'] as $ok) {
+        foreach (['2026-07-01', '2026-07-31', '2026-08-01', '2026-08-31'] as $ok) {
             $this->actingAs($u)->post(route('user.billing.transport.store'), $this->payload([$this->item(['occurrence_date' => $ok])]))
                 ->assertSessionHasNoErrors();
         }
@@ -154,11 +154,12 @@ class TransportExpenseMonthlyTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('expense.items.0.base_amount', 420)->where('expense.items.0.auto_double', false));
     }
 
-    public function test_9月は9月1日から9月30日(): void
+    public function test_発生日の範囲は年またぎとうるう年に対応する(): void
     {
-        $this->assertSame(['2026-09-01', '2026-09-30'], TransportExpense::monthRange('2026-09'));
-        $this->assertSame(['2026-02-01', '2026-02-28'], TransportExpense::monthRange('2026-02'));
-        $this->assertSame(['2028-02-01', '2028-02-29'], TransportExpense::monthRange('2028-02'));
+        $this->assertSame(['2026-11-01', '2026-12-31'], TransportExpense::occurrenceDateRange('2026-12'));
+        $this->assertSame(['2026-12-01', '2027-01-31'], TransportExpense::occurrenceDateRange('2027-01'));
+        $this->assertSame(['2026-01-01', '2026-02-28'], TransportExpense::occurrenceDateRange('2026-02'));
+        $this->assertSame(['2028-01-01', '2028-02-29'], TransportExpense::occurrenceDateRange('2028-02'));
     }
 
     public function test_金額と文字は画面を通さなくてもサーバーで整形される(): void

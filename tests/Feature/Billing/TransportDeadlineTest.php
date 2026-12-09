@@ -90,6 +90,36 @@ class TransportDeadlineTest extends TestCase
         $this->assertSame(0, TransportExpense::where('user_id', $u->id)->where('billing_month', '2026-08')->count());
     }
 
+    public function test_受理された前月分は編集できず_未申請の明細は当月分として申請できる(): void
+    {
+        $user = $this->user();
+        Carbon::setTestNow('2026-11-30 12:00:00');
+        $this->actingAs($user);
+        $novemberId = $this->postJson(route('user.billing.transport.autosave'), $this->body('2026-11', '2026-11-10'))
+            ->assertOk()->json('id');
+        $this->post(route('user.billing.transport.submit', ['expense' => $novemberId]))->assertSessionHasNoErrors();
+        $this->actingAs($this->user('clerk'))->post(route('clerk.billing.transport.approve', ['expense' => $novemberId]))
+            ->assertSessionHasNoErrors();
+
+        Carbon::setTestNow('2026-12-31 12:00:00');
+        $this->actingAs($user);
+        $this->postJson(route('user.billing.transport.autosave'), $this->body('2026-11', '2026-11-01'))->assertStatus(422);
+        $this->postJson(route('user.billing.transport.autosave'), $this->body('2026-12', '2026-10-31'))
+            ->assertStatus(422)->assertJsonValidationErrors('items.0.occurrence_date');
+        $decemberId = $this->postJson(route('user.billing.transport.autosave'), $this->body('2026-12', '2026-11-01'))
+            ->assertOk()->json('id');
+        $this->post(route('user.billing.transport.submit', ['expense' => $decemberId]))->assertSessionHasNoErrors();
+
+        $this->get(route('user.billing.transport.index', ['month' => '2026-12']))
+            ->assertInertia(fn ($page) => $page->where('month', '2026-12')
+                ->where('months.1', '2026-11')->where('occurrenceStart', '2026-11-01')
+                ->where('periodStart', '2026-12-01')->where('periodEnd', '2026-12-31')
+                ->where('expense.status', 'submitted')->where('expense.items.0.occurrence_date', '2026-11-01'));
+        $november = TransportExpense::findOrFail($novemberId);
+        $this->assertSame('approved', $november->status);
+        $this->assertSame(['2026-11-10'], $november->items->map(fn ($item) => $item->occurrence_date->toDateString())->all());
+    }
+
     public function test_期限前に作った下書きは_期限後には申請も更新もできないが_削除はできる(): void
     {
         $u = $this->user();

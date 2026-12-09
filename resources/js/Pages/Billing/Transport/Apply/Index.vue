@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import axios from 'axios';
-import { router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import UserNavigationTabs from '@/Components/Tabs/UserNavigationTabs.vue';
 import ExpenseRow from '@/Components/Billing/Transport/ExpenseRow.vue';
@@ -25,6 +25,7 @@ const props = defineProps({
     months:             { type: Array, required: true },
     periodStart:        { type: String, required: true },
     periodEnd:          { type: String, required: true },
+    occurrenceStart:    { type: String, required: true },
     rowsPerPage:        { type: Number, default: 25 },
     defaultDeptId:      { type: Number, default: null },
     defaultBillingDate: { type: String, default: '' },
@@ -52,10 +53,7 @@ function monthLabel(ym) {
     const [y, m] = ym.split('-');
     return `${y}年${parseInt(m)}月分`;
 }
-const periodLabel = computed(() => {
-    const f = (s) => shortDate(s);
-    return `${f(props.periodStart)}〜${f(props.periodEnd)}`;
-});
+const occurrencePeriodLabel = computed(() => `${props.occurrenceStart.replaceAll('-', '/')}〜${props.periodEnd.replaceAll('-', '/')}`);
 
 // ─── 入力フォーム ───────────────────────────────────────────
 // 自動保存で作られた／更新された申請（画面を書き換えずに JSON で保存するので、props とは別に持つ）
@@ -463,7 +461,6 @@ async function changeMonth(e) {
                             <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
                         </select>
                     </div>
-                    <span class="text-sm text-gray-600">対象期間: {{ periodLabel }}（月初〜月末）</span>
                     <span class="rounded px-2.5 py-1 text-xs font-medium"
                         :class="statusColor[status ?? 'draft']">
                         {{ status ? statusLabels[status] : '未入力' }}
@@ -539,6 +536,15 @@ async function changeMonth(e) {
                     <template v-else>請求済みです。</template>
                     <p v-if="expense.review_comment" class="mt-1 whitespace-pre-wrap">{{ expense.review_comment }}</p>
                 </div>
+
+                <p v-if="editable" class="mb-4 rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+                    前月分まで入力できます。月末までに申請できなかった前月分は、実際の発生日でこの申請に追加してください。
+                    <span class="block">入力できる発生日は {{ occurrencePeriodLabel }} です。</span>
+                </p>
+                <p v-else-if="month === months[1]" class="mb-4 text-sm text-gray-700">
+                    この月の未申請分は、{{ monthLabel(months[0]) }}の申請が入力できる間に、実際の発生日で追加できます。
+                    <Link :href="rt('index', { month: months[0] })" class="font-medium text-blue-700 underline">{{ monthLabel(months[0]) }}を開く</Link>
+                </p>
 
                 <h3 class="mb-6 text-center text-xl font-bold text-gray-800">交通費金銭請求伝票　（{{ monthLabel(month) }}）</h3>
 
@@ -676,7 +682,7 @@ async function changeMonth(e) {
                             class="rounded border border-blue-400 bg-white px-4 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50">＋ 行先の登録</button>
                         <button v-if="previousItems.length" type="button" @click="copyPrevious"
                             class="rounded border border-gray-300 bg-white px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50">前月の内容をコピー</button>
-                        <span class="text-xs text-gray-500">発生日は {{ periodLabel }} の範囲で入力します。用紙は1枚に{{ rowsPerPage }}行です。</span>
+                        <span class="text-xs text-gray-500">用紙は1枚に{{ rowsPerPage }}行です。</span>
                     </div>
                 </div>
 
@@ -776,6 +782,7 @@ async function changeMonth(e) {
         </div>
 
         <PasteImportModal v-if="showPaste" :month="month" :purposes="purposes"
+            :period-start="occurrenceStart" :period-end="periodEnd"
             :has-rows="rows.some((r) => !isBlankRow(r))" @close="showPaste = false" @apply="onPasteApply" />
         <MultiDateModal v-if="multiTarget !== null" :month="month" :description="multiDescription"
             @close="multiTarget = null" @apply="onMultiApply" />

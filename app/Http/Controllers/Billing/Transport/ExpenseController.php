@@ -32,12 +32,14 @@ class ExpenseController extends Controller
         $user = $request->user()->load('department');
 
         // 対象月: 今月と過去 11 か月。指定が無ければ今月
-        $months = collect(range(0, 11))->map(fn ($i) => now()->subMonths($i)->format('Y-m'))->values();
+        $currentMonth = now('Asia/Tokyo')->toImmutable()->startOfMonth();
+        $months = collect(range(0, 11))->map(fn ($i) => $currentMonth->subMonths($i)->format('Y-m'));
         $month  = $request->input('month');
         if (!is_string($month) || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
             $month = $months->first();
         }
         [$periodStart, $periodEnd] = TransportExpense::monthRange($month);
+        [$occurrenceStart] = TransportExpense::occurrenceDateRange($month);
 
         $expense = TransportExpense::where('user_id', $user->id)
             ->where('billing_month', $month)
@@ -50,7 +52,7 @@ class ExpenseController extends Controller
         $defaultDeptId = $departments->contains('id', $user->department_id) ? $user->department_id : null;
 
         // 前月の明細（コピー用。発生日は引き継がない）
-        $prevMonth = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $month . '-01')->subMonth()->format('Y-m');
+        $prevMonth = substr($occurrenceStart, 0, 7);
         $previousItems = TransportExpense::where('user_id', $user->id)
             ->where('billing_month', $prevMonth)
             ->first()?->items
@@ -80,6 +82,7 @@ class ExpenseController extends Controller
             'months'             => $months,
             'periodStart'        => $periodStart,
             'periodEnd'          => $periodEnd,
+            'occurrenceStart'    => $occurrenceStart,
             'rowsPerPage'        => TransportExpense::ROWS_PER_PAGE,
             // 期限（当月末日）。canEdit = この月を編集（保存・申請）できるか。差戻しは期限後でも可、総務・経理が解除した月も可
             'canEdit'            => TransportDeadline::canApplicantEdit($user->id, $month, $expense),
