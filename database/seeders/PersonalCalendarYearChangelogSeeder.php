@@ -9,7 +9,7 @@ class PersonalCalendarYearChangelogSeeder extends Seeder
 {
     public function run(): void
     {
-        Changelog::updateOrCreate(['version' => 'personal-calendar-year-scroll-1'], [
+        Changelog::updateOrCreate(['version' => 'personal-year-todo-1'], [
             'title' => 'Userカレンダーの年間スクロールと個人TODOの公開',
             'released_at' => '2026-12-09',
             'summary' => 'Userカレンダーの「月」タブから月や年をまたいでスクロールできます。個人TODO、個人予定、日付メモを所属会社のある利用者が本人用として使えるようになりました。',
