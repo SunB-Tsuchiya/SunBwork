@@ -1,10 +1,13 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { addDays, jstToday } from '@/Components/Clerk/clerkCalendarDates';
 import { useJapaneseHolidays } from '@/Composables/useJapaneseHolidays';
 
 const props = defineProps({
     selectableRange: { type: Boolean, default: false },
     expanded: { type: Boolean, default: false },
+    weekStarts: { type: Array, default: null },
+    weekHeight: { type: Number, default: null },
     eventsByDate: { type: Map, default: null },
     selectedDate: { type: String, default: '' },
     year:         { type: Number, required: true },
@@ -41,6 +44,9 @@ onUnmounted(()=>document.removeEventListener('pointerup',clearRange));
 const DAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
 const weeks = computed(() => {
+    if (props.weekStarts) {
+        return props.weekStarts.map(week => Array.from({ length: 7 }, (_, index) => addDays(week, index)));
+    }
     const firstDay = new Date(props.year, props.month - 1, 1);
     const lastDay  = new Date(props.year, props.month,     0);
     const startDow = firstDay.getDay(); // 0=日曜
@@ -62,7 +68,7 @@ const weeks = computed(() => {
 
 function dateStr(d) {
     if (!d) return '';
-    return d.toLocaleDateString('sv-SE');
+    return typeof d === 'string' ? d : d.toLocaleDateString('sv-SE');
 }
 
 const indexedEvents = computed(() => {
@@ -82,7 +88,7 @@ const eventLimit = computed(() => props.expanded ? 5 : 3);
 
 function isToday(d) {
     if (!d) return false;
-    return dateStr(d) === new Date().toLocaleDateString('sv-SE');
+    return dateStr(d) === (props.weekStarts ? jstToday() : new Date().toLocaleDateString('sv-SE'));
 }
 
 function eventColor(e) {
@@ -129,9 +135,9 @@ function fmtResTime(isoStr) {
 </script>
 
 <template>
-    <div class="select-none overflow-hidden rounded-lg border border-gray-200">
+    <div class="select-none rounded-lg border-gray-200" :class="weekStarts ? 'border-x' : 'overflow-hidden border'">
         <!-- 曜日ヘッダー -->
-        <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
+        <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50" :class="{ 'sticky top-0 z-10': weekStarts }">
             <div v-for="(day, i) in DAYS" :key="i"
                 class="py-2 text-center text-xs font-medium"
                 :class="i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : 'text-gray-600'">
@@ -140,11 +146,14 @@ function fmtResTime(isoStr) {
         </div>
 
         <!-- 日付グリッド -->
-        <div v-for="(week, wi) in weeks" :key="wi" class="grid grid-cols-7">
+        <div v-for="(week, wi) in weeks" :key="weekStarts ? week[0] : wi" class="grid grid-cols-7"
+            :style="weekHeight ? { height: weekHeight + 'px' } : undefined">
             <div v-for="(day, di) in week" :key="di"
                 class="min-w-0 border-b border-r p-1 last:border-r-0"
                 :class="[
                     expanded ? 'min-h-32 border-gray-200' : 'min-h-24 border-gray-100',
+                    weekStarts ? 'overflow-hidden' : '',
+                    weekStarts && dateStr(day).endsWith('-01') ? 'border-t-2 border-t-blue-300' : '',
                     day ? 'cursor-pointer hover:bg-blue-50' : 'bg-gray-50',
                     day && selectedDate === dateStr(day) ? 'bg-blue-50 ring-2 ring-inset ring-blue-400' : '',
                     isToday(day) ? 'bg-blue-50' : '',
@@ -156,15 +165,18 @@ function fmtResTime(isoStr) {
                 @keydown="dateKey(day,$event)"
                 @click="clickDate(day,$event)">
                 <!-- 日付番号 -->
-                <div v-if="day" class="mb-1 flex h-6 w-6 items-center justify-center text-xs font-medium"
+                <div v-if="day" class="mb-1 inline-flex h-6 w-6 items-center justify-center text-xs font-medium"
                     :class="[
                         isToday(day) ? 'rounded-full bg-blue-600 text-white' : '',
                         di === 0 || (!isToday(day) && isHoliday(dateStr(day))) ? 'text-red-500' : di === 6 ? 'text-blue-500' : 'text-gray-700',
                         isToday(day) ? '!text-white' : '',
                     ]"
                     :title="holidayName(dateStr(day)) ?? undefined">
-                    {{ day.getDate() }}
+                    {{ typeof day === 'string' ? Number(day.slice(-2)) : day.getDate() }}
                 </div>
+
+                <span v-if="weekStarts && dateStr(day).endsWith('-01')"
+                    class="ml-1 hidden whitespace-nowrap text-xs font-medium text-blue-800 sm:inline">{{ Number(day.slice(5, 7)) }}月</span>
 
                 <!-- イベント -->
                 <component :is="expanded ? 'button' : 'div'" v-for="ev in eventsOnDate(day).slice(0, eventLimit)" :key="ev.id"
@@ -176,8 +188,12 @@ function fmtResTime(isoStr) {
                     {{ ev.title }}
                 </component>
                 <template v-if="eventsOnDate(day).length > eventLimit">
-                    <button v-if="expanded" type="button" class="rounded px-1 text-left text-xs font-medium text-blue-700 underline hover:bg-blue-100"
-                        @pointerdown.stop @click.stop="$emit('show-day', dateStr(day), $event.currentTarget)">ほか {{ eventsOnDate(day).length - eventLimit }} 件</button>
+                    <button v-if="expanded" type="button" class="whitespace-nowrap rounded px-0.5 text-left text-xs font-medium text-blue-700 underline hover:bg-blue-100"
+                        :aria-label="`ほか ${eventsOnDate(day).length - eventLimit} 件を表示`"
+                        @pointerdown.stop @click.stop="$emit('show-day', dateStr(day), $event.currentTarget)">
+                        <span class="hidden sm:inline">ほか {{ eventsOnDate(day).length - eventLimit }} 件</span>
+                        <span class="sm:hidden" aria-hidden="true">+{{ eventsOnDate(day).length - eventLimit }}</span>
+                    </button>
                     <div v-else class="text-[10px] text-gray-500">ほか {{ eventsOnDate(day).length - eventLimit }} 件</div>
                 </template>
 

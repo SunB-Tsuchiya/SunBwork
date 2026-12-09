@@ -49,7 +49,7 @@ provide('calendarScrollEl', scrollEl);
                         @click="$emit('navigate', 1)">›</button>
                     <button
                         class="rounded border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                        @click="$emit('go-today')">today</button>
+                        @click="$emit('go-today')">{{ pageScroll && viewMode === 'month' ? '今日' : 'today' }}</button>
                 </div>
 
                 <!-- 期間ラベル -->

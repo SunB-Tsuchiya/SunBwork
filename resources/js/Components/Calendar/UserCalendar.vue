@@ -4,6 +4,8 @@ import { personalWorkColors } from '@/Constants/personalWorkActivities';
 import axios from 'axios';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import CalendarShell    from '@/Components/Schedule/CalendarShell.vue';
+import { addDays, jstToday, sunday } from '@/Components/Clerk/clerkCalendarDates';
+import { FIRST_YEAR, LAST_YEAR, personalYearRequestStart } from '@/Composables/usePersonalYearScroll';
 import { usePersonalCalendarState } from '@/Composables/usePersonalCalendarState';
 import PersonalTodoList from '@/Components/Calendar/PersonalTodoList.vue';
 import PersonalCalendarItemModal from '@/Components/Calendar/PersonalCalendarItemModal.vue';
@@ -39,9 +41,41 @@ const props = defineProps({
 const CSRF = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
 
 // ── ナビゲーション（共通コンポーザブル） ─────────────────────
-const { viewMode, currentDate, weekStart, viewYear, viewMonth, viewLabel, navigate, goToday, loadRange } =
+const { viewMode, currentDate, weekStart, viewYear, viewMonth, viewLabel, navigate, goToday, loadRange: ordinaryRange } =
     useCalendarCore({ storageKey: 'user_calendar_view_mode', initialDate: props.initialDate });
 if (props.initialView) viewMode.value = props.initialView;
+if (!props.initialDate) currentDate.value = jstToday();
+
+const visibleMonthWeek = ref(sunday(currentDate.value));
+const monthNavigation = ref({ date: currentDate.value });
+const requestStart = computed(() => personalYearRequestStart(visibleMonthWeek.value));
+const calendarMonthRange = computed(() => ({ start: requestStart.value, end: addDays(requestStart.value, 62) }));
+const loadRange = computed(() => viewMode.value === 'month' ? calendarMonthRange.value : ordinaryRange.value);
+
+function goToCalendarMonth(date) {
+    const year = Number(date.slice(0, 4));
+    if (year < FIRST_YEAR || year > LAST_YEAR) return;
+    currentDate.value = date;
+    visibleMonthWeek.value = sunday(date);
+    monthNavigation.value = { date };
+}
+function onVisibleMonthWeek(week, middle) {
+    visibleMonthWeek.value = week;
+    if (middle.slice(0, 7) !== currentDate.value.slice(0, 7)) currentDate.value = middle;
+}
+function navigateCalendar(direction) {
+    if (viewMode.value !== 'month') return navigate(direction);
+    const date = new Date(currentDate.value.slice(0, 7) + '-01T00:00:00Z');
+    date.setUTCMonth(date.getUTCMonth() + direction);
+    goToCalendarMonth(date.toLocaleDateString('sv-SE', { timeZone: 'UTC' }));
+}
+function goToToday() {
+    if (viewMode.value === 'month') goToCalendarMonth(jstToday());
+    else goToday();
+}
+watch(viewMode, mode => {
+    if (mode === 'month') goToCalendarMonth(currentDate.value);
+});
 
 // ── イベントデータ ─────────────────────────────────────────────
 const companyEvents  = ref([]); // Schedule と共有（is_company_event=true）
@@ -55,7 +89,7 @@ const quickWorkColor = personalWorkColors.bg;
 const page = usePage();
 const monthSidebarOpen = ref(false);
 const calendarOwner = computed(() => `${page.props.auth?.user?.id ?? ''}:${page.props.auth?.user?.company_id ?? ''}`);
-const personalState = usePersonalCalendarState({year:viewYear,month:viewMonth,currentDate,viewMode,enabled:computed(()=>props.personalMonthEnabled),ownerKey:calendarOwner});
+const personalState = usePersonalCalendarState({year:viewYear,month:viewMonth,currentDate,viewMode,enabled:computed(()=>props.personalMonthEnabled),ownerKey:calendarOwner,rangeOverride:computed(() => viewMode.value === 'month' ? calendarMonthRange.value : null)});
 let loadSequence = 0;
 
 // 日報マーカーをイベント形式に変換（MonthView 表示用）
@@ -113,6 +147,7 @@ async function loadEvents() {
             props.absencePlansEnabled ? axios.get(route('personal_absence.index'),{params:{start:loadRange.value.start,end:loadRange.value.end}}) : Promise.resolve({data:{events:[]}}),
         ]);
         if (sequence !== loadSequence) return;
+        if (companyRes.status === 'rejected' || personalRes.status === 'rejected') calendarError.value = '一部の予定を読み込めませんでした。';
         if (companyRes.status === 'fulfilled') companyEvents.value = companyRes.value.data.events ?? companyRes.value.data;
         if (personalRes.status === 'fulfilled') {
             personalEvents.value = personalRes.value.data.events ?? [];
@@ -655,9 +690,9 @@ async function saveWeekBreaks() {
         :current-date="currentDate"
         :view-mode="viewMode"
         :view-label="viewLabel"
-        :loading="loading"
-        @navigate="navigate"
-        @go-today="goToday"
+        :loading="loading && viewMode !== 'month'"
+        @navigate="navigateCalendar"
+        @go-today="goToToday"
         @view-mode-change="viewMode = $event"
         @mini-cal-select="currentDate = $event; viewMode = 'day'">
 
@@ -711,6 +746,8 @@ async function saveWeekBreaks() {
         <PersonalMonthPlanner v-if="viewMode === 'month'"
             :year="viewYear" :month="viewMonth" :events="allEvents"
             :state="personalState" :personal-enabled="personalMonthEnabled" :owner-key="calendarOwner"
+            :navigation="monthNavigation" :events-loading="loading" :events-error="calendarError"
+            @visible-week="onVisibleMonthWeek" @go-to-date="goToCalendarMonth" @reload-events="loadEvents"
             @add-scheduled-event="onMonthDateClick" @event-click="openDetail" />
 
         <WeekView v-else-if="viewMode === 'week'"

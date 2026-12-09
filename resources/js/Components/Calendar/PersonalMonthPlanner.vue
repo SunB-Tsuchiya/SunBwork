@@ -1,18 +1,37 @@
 <script setup>
 import { computed, nextTick, ref, toRefs, watch } from 'vue';
+import { FIRST_YEAR, LAST_YEAR, YEAR_WEEK_HEIGHT, usePersonalYearScroll } from '@/Composables/usePersonalYearScroll';
 import MonthView from '@/Components/Schedule/MonthView.vue';
 import { calendarAgendaTime, eventsByCalendarDate, isCalendarJob, personalItemTypes, personalMonthEvents } from '@/utils/personalMonthCalendar';
 
 const props = defineProps({
     year: Number,
     month: Number,
+    navigation: { type: Object, default: null },
+    eventsLoading: { type: Boolean, default: false },
+    eventsError: { type: String, default: '' },
     events: { type: Array, default: () => [] },
     personalEnabled: { type: Boolean, default: true },
     ownerKey: { type: String, default: '' },
     state: { type: Object, required: true },
 });
-const emit = defineEmits(['event-click', 'add-scheduled-event']);
+const emit = defineEmits(['event-click', 'add-scheduled-event', 'visible-week', 'go-to-date', 'reload-events']);
 const { showJobs, showCompleted, data, loading, error, range } = toRefs(props.state);
+
+const { scroller, weeks, onScroll } = usePersonalYearScroll(
+    () => props.navigation,
+    (week, middle) => emit('visible-week', week, middle),
+);
+const yearInput = ref(props.year);
+const monthInput = ref(props.month);
+watch(() => [props.year, props.month], ([year, month]) => {
+    yearInput.value = year;
+    monthInput.value = month;
+});
+function selectMonth() {
+    if (!Number.isInteger(yearInput.value) || yearInput.value < FIRST_YEAR || yearInput.value > LAST_YEAR) return;
+    emit('go-to-date', `${yearInput.value}-${String(monthInput.value).padStart(2, '0')}-01`);
+}
 
 const selectedDate = ref('');
 const selectedDateLabel = computed(() => {
@@ -20,7 +39,6 @@ const selectedDateLabel = computed(() => {
     return `${Number(month)}月${Number(day)}日`;
 });
 const agenda = ref(null);
-const addMenu = ref(null);
 let selectionTrigger;
 const hiddenByDate = ref({});
 const storageKey = computed(() => props.ownerKey && 'user_calendar_hidden_month_items_' + props.ownerKey);
@@ -66,15 +84,15 @@ async function showDay(day, trigger) {
     selectionTrigger = trigger ?? document.activeElement;
     selectedDate.value = day;
     await nextTick();
-    agenda.value?.focus({ preventScroll: true });
-    agenda.value?.scrollIntoView({ block: 'nearest' });
+    if (agenda.value && !agenda.value.open) agenda.value.showModal();
 }
 function closeDay(restoreFocus = true) {
+    agenda.value?.close();
     selectedDate.value = '';
-    if (restoreFocus) selectionTrigger?.focus?.();
+    if (restoreFocus) selectionTrigger?.focus?.({ preventScroll: true });
     selectionTrigger = null;
 }
-watch(() => [props.year, props.month, props.ownerKey], () => closeDay(false));
+watch(() => props.ownerKey, () => closeDay(false));
 
 function setMonthDisplay(event, visible) {
     const day = selectedDate.value;
@@ -90,11 +108,13 @@ function setMonthDisplay(event, visible) {
     }
 }
 function addItem(type) {
-    if (addMenu.value) addMenu.value.open = false;
-    if (type === 'scheduled') emit('add-scheduled-event', selectedDate.value);
-    else props.state.create(selectedDate.value, '', type);
+    const day = selectedDate.value;
+    closeDay();
+    if (type === 'scheduled') emit('add-scheduled-event', day);
+    else props.state.create(day, '', type);
 }
 function clicked(event) {
+    if (selectedDate.value) closeDay();
     if (event._personal_item) props.state.edit(event._personal_item);
     else emit('event-click', event);
 }
@@ -102,20 +122,36 @@ function clicked(event) {
 
 <template>
     <div class="space-y-3">
-        <div v-if="personalEnabled" class="flex flex-wrap items-center gap-4 text-sm">
-            <label class="flex items-center gap-2"><input v-model="showJobs" type="checkbox" />ジョブも表示</label>
-            <label class="flex items-center gap-2"><input v-model="showCompleted" type="checkbox" />完了も表示</label>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <form class="flex flex-wrap items-center gap-2" @submit.prevent="selectMonth">
+                <label class="flex items-center gap-1">
+                    <input v-model.number="yearInput" required type="number" :min="FIRST_YEAR" :max="LAST_YEAR" aria-label="表示する年"
+                        class="w-24 rounded border-gray-300 py-1 text-sm" />年
+                </label>
+                <select v-model.number="monthInput" aria-label="表示する月" class="rounded border-gray-300 py-1 pl-2 pr-7 text-sm">
+                    <option v-for="value in 12" :key="value" :value="value">{{ value }}月</option>
+                </select>
+                <button type="submit" class="rounded border px-3 py-1 hover:bg-blue-50">移動</button>
+            </form>
+            <template v-if="personalEnabled">
+                <label class="flex items-center gap-2"><input v-model="showJobs" type="checkbox" />ジョブも表示</label>
+                <label class="flex items-center gap-2"><input v-model="showCompleted" type="checkbox" />完了も表示</label>
+            </template>
+            <span v-if="loading || eventsLoading" role="status" class="text-xs text-gray-500">予定を読み込み中…</span>
         </div>
+        <p v-if="eventsError" role="alert" class="rounded bg-red-50 p-3 text-sm text-red-700">{{ eventsError }} <button type="button" class="underline" @click="emit('reload-events')">再読み込み</button></p>
         <p v-if="error" role="alert" class="rounded bg-red-50 p-3 text-sm text-red-700">{{ error }} <button type="button" class="underline" @click="state.load">再読み込み</button></p>
-        <p v-if="loading" class="text-xs text-gray-500">読み込み中…</p>
-        <p v-if="data.truncated" class="text-sm text-amber-800">月の個人予定が500件を超え、表示上限に達しています。</p>
+        <p v-if="data.truncated" class="text-sm text-amber-800">読み込み範囲の個人予定が500件を超え、表示上限に達しています。</p>
 
-        <section v-if="selectedDate" ref="agenda" tabindex="-1" aria-labelledby="calendar-selected-date"
-            class="rounded-lg border border-blue-200 bg-white p-3 shadow-sm" @keydown.esc.stop="closeDay()">
+        <Teleport to="body">
+        <dialog v-if="selectedDate" ref="agenda" aria-labelledby="calendar-selected-date"
+            class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-auto rounded-xl border border-blue-200 bg-white p-4 shadow-xl backdrop:bg-black/40"
+            @cancel.prevent="closeDay()">
+
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 id="calendar-selected-date" class="font-semibold text-gray-900">{{ selectedDateLabel }}の予定</h3>
                 <div class="flex items-center gap-3">
-                    <details ref="addMenu">
+                    <details>
                         <summary class="cursor-pointer rounded bg-blue-600 px-3 py-1.5 text-sm text-white">＋追加</summary>
                         <div class="mt-2 flex flex-wrap gap-2 text-sm">
                             <button type="button" class="rounded border px-3 py-1.5 hover:bg-blue-50" @click="addItem('scheduled')">会議などの予定</button>
@@ -128,8 +164,11 @@ function clicked(event) {
                     <button type="button" class="rounded border px-3 py-1.5 text-sm hover:bg-blue-50" @click="closeDay()">閉じる</button>
                 </div>
             </div>
-            <p v-if="!agendaEvents.length" class="mt-3 text-sm text-gray-500">この日の予定はありません。</p>
-            <ul v-else class="mt-2 divide-y">
+            <p v-if="loading || eventsLoading" role="status" class="mt-3 text-sm text-gray-500">予定を読み込み中…</p>
+            <p v-else-if="error || eventsError" role="alert" class="mt-3 text-sm text-red-700">一部の予定を取得できませんでした。
+                <button type="button" class="underline" @click="state.load(); emit('reload-events')">再読み込み</button></p>
+            <p v-else-if="!agendaEvents.length" class="mt-3 text-sm text-gray-500">この日の予定はありません。</p>
+            <ul v-if="agendaEvents.length" class="mt-2 divide-y">
                 <li v-for="{ event, time, type, key } in agendaEvents" :key="key"
                     class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                     <span class="min-w-10 text-xs text-gray-600">{{ time }}</span>
@@ -143,10 +182,16 @@ function clicked(event) {
                     </label>
                 </li>
             </ul>
-        </section>
+        </dialog>
+        </Teleport>
 
-        <MonthView :year="year" :month="month" :events-by-date="monthGrid" :selected-date="selectedDate"
-            :selectable-range="personalEnabled" expanded @date-click="showDay" @show-day="showDay"
-            @range-select="state.create($event.start, $event.end)" @event-click="clicked" />
+        <div ref="scroller" tabindex="0" role="region" aria-label="年間の予定をスクロール"
+            class="max-h-[min(780px,72vh)] overflow-auto overscroll-contain rounded-lg border-y border-gray-200 focus-visible:outline-blue-600"
+            @scroll.passive="onScroll">
+            <MonthView :year="year" :month="month" :week-starts="weeks" :week-height="YEAR_WEEK_HEIGHT"
+                :events-by-date="monthGrid" :selected-date="selectedDate" :selectable-range="personalEnabled"
+                expanded @date-click="showDay" @show-day="showDay"
+                @range-select="state.create($event.start, $event.end)" @event-click="clicked" />
+        </div>
     </div>
 </template>

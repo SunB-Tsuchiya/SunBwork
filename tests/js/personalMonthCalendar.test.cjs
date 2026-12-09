@@ -18,6 +18,41 @@ async function compile(file,behavior=true){const dest=path.join(out,path.basenam
  }}]});const c=require(dest);if(behavior&&c.default)c.default.render=()=>null;return c.default||c;}
 const settle=async()=>{await nextTick();await Promise.resolve();await nextTick();};
 (async()=>{
+ const yearScroll=await compile('resources/js/Composables/usePersonalYearScroll.js');
+ const {addDays,sunday}=await compile('resources/js/Components/Clerk/clerkCalendarDates.js');
+ const {YEAR_WEEK_HEIGHT,personalYearWeeks,personalYearRequestStart}=yearScroll;
+ const weeks2026=personalYearWeeks(2026),weeks2027=personalYearWeeks(2027);
+ assert.ok(weeks2026.length>52);
+ assert.equal(weeks2026[0],'2025-11-23');
+ assert.equal(weeks2027[0],'2026-11-22');
+ assert.equal(addDays(personalYearRequestStart('2026-12-27'),62)>='2027-01-30',true);
+ assert.equal([0,1,2].map(shift=>personalYearRequestStart(addDays('1970-01-04',shift*7))).every((value,_,keys)=>value===keys[0]),true);
+ assert.equal(personalYearRequestStart('1969-12-28'),'1969-11-30');
+
+ let callback,scroll;
+ global.requestAnimationFrame=fn=>{callback=fn;return 1;};
+ global.cancelAnimationFrame=()=>{callback=null;};
+ const navigation=reactive({request:{date:'2026-12-01'}});
+ const seen=[];
+ const scrollApp=renderer.createApp({setup(){
+     scroll=yearScroll.usePersonalYearScroll(()=>navigation.request,(week,middle)=>seen.push([week,middle]));
+     scroll.scroller.value={scrollTop:0};
+     return()=>null;
+ }});
+ scrollApp.mount({});await settle();
+ assert.equal(scroll.scroller.value.scrollTop,weeks2026.indexOf(sunday(navigation.request.date))*YEAR_WEEK_HEIGHT);
+ scroll.scroller.value.scrollTop=weeks2026.indexOf('2027-01-03')*YEAR_WEEK_HEIGHT+24;
+ scroll.onScroll();callback();await settle();
+ assert.deepEqual(seen.at(-1),['2027-01-03','2027-01-07']);
+ assert.deepEqual(scroll.weeks.value,weeks2027);
+ assert.equal(scroll.scroller.value.scrollTop,weeks2027.indexOf('2027-01-03')*YEAR_WEEK_HEIGHT+24);
+ scroll.scroller.value.scrollTop=weeks2027.indexOf('2026-12-20')*YEAR_WEEK_HEIGHT+12;
+ scroll.onScroll();callback();await settle();
+ assert.deepEqual(scroll.weeks.value,weeks2026);
+ assert.equal(scroll.scroller.value.scrollTop,weeks2026.indexOf('2026-12-20')*YEAR_WEEK_HEIGHT+12);
+ navigation.request={date:'2026-12-01'};await settle();
+ assert.equal(scroll.scroller.value.scrollTop,weeks2026.indexOf('2026-11-29')*YEAR_WEEK_HEIGHT);
+ scrollApp.unmount();
  const util=await compile('resources/js/utils/personalMonthCalendar.js');
  assert.equal(util.isCalendarJob({_source:'personal-work'}),true);assert.equal(util.isCalendarJob({project_job_assignment_id:22}),true);assert.equal(util.isCalendarJob({_source:'personal',title:'会議'}),false);
  const spans=util.personalMonthEvents([{id:1,title:'期間',item_type:'event',start_date:'2026-10-30',end_date:'2026-11-02',color_key:'blue'},{id:2,title:'未定',item_type:'todo',start_date:null}], '2026-11-01','2026-11-30');assert.equal(spans.length,2);assert.equal(spans[0].starts_at,'2026-11-01T00:00:00');assert.equal(spans[1]._personal_item.id,1);
