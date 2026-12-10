@@ -61,6 +61,19 @@ const settle=async()=>{await nextTick();await Promise.resolve();await nextTick()
  assert.deepEqual([...datesByEvent.keys()], ['2026-11-07','2026-11-08']);
  assert.equal(util.calendarAgendaTime(meeting,'2026-11-07'),'00:00');
  assert.equal(util.calendarAgendaTime(meeting,'2026-11-08'),'継続');
+ assert.deepEqual(util.calendarMonthTiming(meeting, '2026-11-07'), { label: '00:00', detail: '11/7 00:00〜11/9 00:00' });
+ assert.deepEqual(util.calendarMonthTiming({_is_diary:true,starts_at:'2026-11-07T08:00:00'}, '2026-11-07'), { label: '', detail: '' });
+ const items = util.personalMonthEvents([
+     {id:3,title:'提出',item_type:'todo',start_date:'2026-11-07',start_time:'17:30',all_day:false},
+     {id:4,title:'買い物',item_type:'todo',start_date:'2026-11-07',all_day:true},
+     {id:5,title:'メモ',item_type:'memo',start_date:'2026-11-07',all_day:true},
+     {id:6,title:'外出',item_type:'event',start_date:'2026-11-07',start_time:'09:15',end_time:'10:45'},
+     {id:7,title:'休み',item_type:'event',start_date:'2026-11-07',all_day:true},
+ ], '2026-11-07','2026-11-07');
+ assert.deepEqual(items.map(event => util.calendarMonthTiming(event, '2026-11-07')), [
+     {label:'17:30締切',detail:'17:30締切'}, {label:'',detail:''}, {label:'',detail:''},
+     {label:'09:15',detail:'09:15〜10:45'}, {label:'終日',detail:'終日'},
+ ]);
  const grid=await compile('resources/js/Components/Schedule/MonthView.vue');const ranges=[],dates=[];
  let gridApp=renderer.createApp({render:()=>h(grid,{year:2026,month:11,selectableRange:true,onRangeSelect:r=>ranges.push(r),onDateClick:d=>dates.push(d)})});gridApp.mount({});
  const g=global.__monthView;g.beginRange(new Date(2026,10,20),{button:0,pointerType:'mouse',preventDefault(){}});g.finishRange(new Date(2026,10,18));assert.deepEqual(ranges,[{start:'2026-11-18',end:'2026-11-20'}]);g.clickDate(new Date(2026,10,18));assert.deepEqual(dates,[]);g.clickDate(new Date(2026,10,16));assert.deepEqual(dates,['2026-11-16']);gridApp.unmount();

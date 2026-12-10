@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'reka-ui';
 import { addDays, jstToday } from '@/Components/Clerk/clerkCalendarDates';
 import { useJapaneseHolidays } from '@/Composables/useJapaneseHolidays';
+import { calendarMonthTiming } from '@/utils/personalMonthCalendar';
 import clerkHolidayDefaults from '../../../data/clerk_holidays.json';
 
 const props = defineProps({
@@ -86,6 +88,12 @@ const indexedEvents = computed(() => {
 });
 const eventsOnDate = day => indexedEvents.value.get(dateStr(day)) ?? [];
 const eventLimit = computed(() => props.expanded ? 5 : 3);
+function annualEventRows(day) {
+    return eventsOnDate(day).slice(0, eventLimit.value).map(event => ({
+        event,
+        timing: calendarMonthTiming(event, day),
+    }));
+}
 
 function annualHoliday(day) {
     return holidayName(day) ?? clerkHolidayDefaults.years[day.slice(0, 4)]?.[day] ?? null;
@@ -158,6 +166,7 @@ function fmtResTime(isoStr) {
 </script>
 
 <template>
+    <TooltipProvider :delay-duration="250">
     <div class="select-none rounded-lg border-gray-200" :class="weekStarts ? 'border-x' : 'overflow-hidden border'">
         <!-- 曜日ヘッダー -->
         <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50" :class="{ 'sticky top-0 z-10': weekStarts }">
@@ -205,14 +214,36 @@ function fmtResTime(isoStr) {
                 </div>
 
                 <!-- イベント -->
-                <component :is="expanded ? 'button' : 'div'" v-for="ev in eventsOnDate(day).slice(0, eventLimit)" :key="ev.id"
-                    :type="expanded ? 'button' : undefined"
-                    class="mb-0.5 cursor-pointer truncate rounded px-1 text-xs"
-                    :class="[eventColor(ev), expanded ? 'block w-full py-0.5 text-left' : '']"
-                    :style="eventStyle(ev)"
-                    @pointerdown.stop @click.stop="$emit('event-click', ev)">
-                    {{ ev.title }}
-                </component>
+                <template v-if="weekStarts">
+                    <TooltipRoot v-for="{ event, timing } in annualEventRows(day)" :key="event.id" ignore-non-keyboard-focus>
+                        <TooltipTrigger type="button"
+                            class="mb-0.5 flex w-full cursor-pointer items-baseline gap-1 rounded px-1 py-0.5 text-left text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-900"
+                            :class="eventColor(event)" :style="eventStyle(event)"
+                            @pointerdown.stop @click.stop="$emit('event-click', event)">
+                            <span v-if="timing.label" class="shrink-0 tabular-nums">{{ timing.label }}</span>
+                            <span class="min-w-0 truncate">{{ event.title }}</span>
+                        </TooltipTrigger>
+                        <TooltipPortal>
+                            <TooltipContent side="top" :side-offset="6" :collision-padding="8" hide-when-detached
+                                class="z-50 max-w-[min(20rem,calc(100vw-1rem))] space-y-1 break-words rounded border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 shadow-lg">
+                                <p class="font-semibold">{{ event._personal_item?.title ?? event.title }}</p>
+                                <p v-if="timing.detail" class="font-medium tabular-nums text-gray-700">{{ timing.detail }}</p>
+                                <p v-if="event.destination" class="line-clamp-2">{{ event.destination }}</p>
+                                <p v-if="event._personal_item?.note || event.body" class="line-clamp-3 whitespace-pre-line">{{ event._personal_item?.note || event.body }}</p>
+                            </TooltipContent>
+                        </TooltipPortal>
+                    </TooltipRoot>
+                </template>
+                <template v-else>
+                    <component :is="expanded ? 'button' : 'div'" v-for="ev in eventsOnDate(day).slice(0, eventLimit)" :key="ev.id"
+                        :type="expanded ? 'button' : undefined"
+                        class="mb-0.5 cursor-pointer truncate rounded px-1 text-xs"
+                        :class="[eventColor(ev), expanded ? 'block w-full py-0.5 text-left' : '']"
+                        :style="eventStyle(ev)"
+                        @pointerdown.stop @click.stop="$emit('event-click', ev)">
+                        {{ ev.title }}
+                    </component>
+                </template>
                 <template v-if="eventsOnDate(day).length > eventLimit">
                     <button v-if="expanded" type="button" class="whitespace-nowrap rounded px-0.5 text-left text-xs font-medium text-blue-700 underline hover:bg-blue-100"
                         :aria-label="`ほか ${eventsOnDate(day).length - eventLimit} 件を表示`"
@@ -233,4 +264,5 @@ function fmtResTime(isoStr) {
             </div>
         </div>
     </div>
+    </TooltipProvider>
 </template>

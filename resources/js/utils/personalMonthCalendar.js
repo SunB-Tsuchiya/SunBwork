@@ -53,9 +53,46 @@ export function eventsByCalendarDate(events, start, end) {
 }
 
 export function calendarAgendaTime(event, day) {
-    if (event._personal_item?.item_type === 'memo') return '';
-    if (event.all_day || event._personal_item?.all_day) return '終日';
+    return calendarMonthTiming(event, day).label;
+}
+
+const jstDateFormat = new Intl.DateTimeFormat('sv-SE', calendarTimeZone);
+const jstTimeFormat = new Intl.DateTimeFormat('ja-JP', {
+    ...calendarTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const shortDate = date => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+const clock = time => /^\d{2}:\d{2}/.exec(time ?? '')?.[0] ?? '';
+
+export function calendarMonthTiming(event, day) {
+    const item = event._personal_item;
+    if (event._is_diary || item?.item_type === 'memo') return { label: '', detail: '' };
+    if (item && (item.item_type === 'todo' || item.item_type === 'deadline')) {
+        const time = item.all_day ? '' : clock(item.start_time);
+        const label = time ? `${time}締切` : '';
+        return { label, detail: label };
+    }
+    if (event.all_day || item?.all_day) return { label: '終日', detail: '終日' };
+
+    if (item) {
+        const start = clock(item.start_time);
+        if (!start) return { label: '', detail: '' };
+        const end = clock(item.end_time);
+        const lastDay = item.end_date || item.start_date;
+        const multiDay = lastDay !== item.start_date;
+        const first = multiDay ? `${shortDate(item.start_date)} ${start}` : start;
+        const last = multiDay ? `${shortDate(lastDay)} ${end}`.trim() : end;
+        return { label: day === item.start_date ? start : '継続', detail: last ? `${first}〜${last}` : first };
+    }
+
     const begins = calendarInstant(event.starts_at);
-    if (!begins || begins.toLocaleDateString('sv-SE', calendarTimeZone) !== day) return '継続';
-    return begins.toLocaleTimeString('ja-JP', { ...calendarTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (!begins || event.starts_at.length === 10) return { label: '', detail: '' };
+    const startDate = jstDateFormat.format(begins);
+    const start = jstTimeFormat.format(begins);
+    const label = day === startDate ? start : '継続';
+    const ends = calendarInstant(event.ends_at);
+    if (!ends || ends < begins) return { label, detail: label === '継続' ? `${shortDate(startDate)} ${start}` : start };
+    const endDate = jstDateFormat.format(ends);
+    const end = jstTimeFormat.format(ends);
+    const detail = endDate === startDate ? `${start}〜${end}` : `${shortDate(startDate)} ${start}〜${shortDate(endDate)} ${end}`;
+    return { label, detail };
 }
