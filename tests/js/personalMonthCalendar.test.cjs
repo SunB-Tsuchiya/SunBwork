@@ -65,6 +65,22 @@ const settle=async()=>{await nextTick();await Promise.resolve();await nextTick()
  let gridApp=renderer.createApp({render:()=>h(grid,{year:2026,month:11,selectableRange:true,onRangeSelect:r=>ranges.push(r),onDateClick:d=>dates.push(d)})});gridApp.mount({});
  const g=global.__monthView;g.beginRange(new Date(2026,10,20),{button:0,pointerType:'mouse',preventDefault(){}});g.finishRange(new Date(2026,10,18));assert.deepEqual(ranges,[{start:'2026-11-18',end:'2026-11-20'}]);g.clickDate(new Date(2026,10,18));assert.deepEqual(dates,[]);g.clickDate(new Date(2026,10,16));assert.deepEqual(dates,['2026-11-16']);gridApp.unmount();
  gridApp=renderer.createApp({render:()=>h(grid,{year:2026,month:11,onRangeSelect:r=>ranges.push(r)})});gridApp.mount({});global.__monthView.beginRange(new Date(2026,10,1),{button:0,pointerType:'mouse',preventDefault(){throw Error('must not intercept');}});global.__monthView.finishRange(new Date(2026,10,3));assert.equal(ranges.length,1);gridApp.unmount();
+ const visibleGrid=await compile('resources/js/Components/Schedule/MonthView.vue',false);
+ const annualGrid=await renderToString(createSSRApp(visibleGrid,{
+     year:2027,month:1,weekStarts:['2026-12-27'],weekHeight:YEAR_WEEK_HEIGHT,expanded:true,
+     eventsByDate:new Map([['2027-01-01',[{id:5,title:'自分の予定',_custom_color:'#15803d'}]]]),
+ }));
+ function cellBefore(dayLabel) {
+     const index=annualGrid.indexOf(`aria-label="${dayLabel}の予定を表示"`);
+     assert.notEqual(index,-1);
+     return annualGrid.slice(annualGrid.lastIndexOf('<div', index),index);
+ }
+ assert.match(cellBefore('2026-12-27'),/bg-red-50/);
+ assert.match(cellBefore('2026-12-28'),/bg-white/);
+ assert.match(cellBefore('2027-01-02'),/bg-blue-50/);
+ assert.match(cellBefore('2027-01-01 元日'),/bg-red-50/);
+ assert.match(annualGrid,/title="元日">元日/);
+ assert.match(annualGrid,/background-color:#15803d/);
  const modal=await compile('resources/js/Components/Calendar/PersonalCalendarItemModal.vue');const emitted=[];
  let app=renderer.createApp({render:()=>h(modal,{type:'todo',onSaved:()=>emitted.push('saved'),onClose:()=>emitted.push('close')})});app.mount({});await settle();let state=global.__item;state.form.title='保持するTODO';assert.equal(state.form.start_date,'');
  let finish;global.__monthAxios.post=(...a)=>{calls.push(['post',...a]);return new Promise(resolve=>finish=resolve);};const pending=state.save();await state.save();assert.equal(calls.length,1);assert.equal(calls[0][1],'personal_calendar.items.store{}');assert.equal(calls[0][2].start_date,null);assert.match(calls[0][2].request_key,/^[0-9a-f-]{36}$/);assert.equal(calls[0][3].headers['X-CSRF-TOKEN'],'csrf-month');finish({});await pending;assert.deepEqual(emitted,['saved']);app.unmount();
