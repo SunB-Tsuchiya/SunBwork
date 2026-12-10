@@ -1,4 +1,5 @@
 <script setup>
+import { PrepressPdfError, preparePrepressUpload } from '@/composables/preparePrepressUpload';
 import AppLayout from '@/layouts/AppLayout.vue';
 import OcrModal from '@/Components/Prepress/OcrModal.vue';
 import { router, usePage } from '@inertiajs/vue3';
@@ -262,9 +263,12 @@ async function savePendingImage() {
     uploadingImage.value = true;
     uploadError.value    = '';
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const fd = new FormData();
-    fd.append('image', pendingFile.value);
+    const selectedFile = pendingFile.value;
     try {
+        const image = await preparePrepressUpload(selectedFile);
+        if (selectedFile !== pendingFile.value) return;
+        const fd = new FormData();
+        fd.append('image', image);
         const res = await fetch(route('prepress.tickets.updateImage', { ticket: detail.value.id }), {
             method: 'POST',
             credentials: 'same-origin',
@@ -290,10 +294,11 @@ async function savePendingImage() {
             };
             cancelPendingFile();
         } else {
-            uploadError.value = '保存に失敗しました。もう一度お試しください。';
+            const error = await res.json().catch(() => null);
+            uploadError.value = error?.errors?.image?.[0] ?? '保存に失敗しました。もう一度お試しください。';
         }
-    } catch {
-        uploadError.value = '通信エラーが発生しました。';
+    } catch (error) {
+        uploadError.value = error instanceof PrepressPdfError ? error.message : '通信エラーが発生しました。';
     } finally {
         uploadingImage.value = false;
     }
@@ -343,17 +348,19 @@ function handleModalBackdropClick() {
 async function triggerOcrFromIndex(file) {
     isOcrLoading.value = true;
     showOcrModal.value = false;
-    const fd   = new FormData();
-    fd.append('image', file);
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
     try {
+        const fd = new FormData();
+        fd.append('image', await preparePrepressUpload(file));
         const res = await axios.post(route('prepress.ocr.analyze'), fd, {
             headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'multipart/form-data' },
         });
         ocrResult.value    = res.data;
         showOcrModal.value = true;
-    } catch {
-        alert('OCR解析に失敗しました。ファイルを確認して再試行してください。');
+    } catch (error) {
+        alert(error instanceof PrepressPdfError
+            ? error.message
+            : 'OCR解析に失敗しました。ファイルを確認して再試行してください。');
     } finally {
         isOcrLoading.value = false;
     }

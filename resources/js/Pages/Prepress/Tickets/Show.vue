@@ -1,4 +1,5 @@
 <script setup>
+import { PrepressPdfError, preparePrepressUpload } from '@/composables/preparePrepressUpload';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
@@ -104,9 +105,12 @@ async function savePendingImage() {
     uploadingImage.value = true;
     uploadError.value    = '';
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-    const fd = new FormData();
-    fd.append('image', pendingFile.value);
+    const selectedFile = pendingFile.value;
     try {
+        const image = await preparePrepressUpload(selectedFile);
+        if (selectedFile !== pendingFile.value) return;
+        const fd = new FormData();
+        fd.append('image', image);
         const res = await fetch(route('prepress.tickets.updateImage', { ticket: localTicket.value.id }), {
             method: 'POST',
             credentials: 'same-origin',
@@ -127,10 +131,11 @@ async function savePendingImage() {
             };
             cancelPendingFile();
         } else {
-            uploadError.value = '保存に失敗しました。もう一度お試しください。';
+            const error = await res.json().catch(() => null);
+            uploadError.value = error?.errors?.image?.[0] ?? '保存に失敗しました。もう一度お試しください。';
         }
-    } catch {
-        uploadError.value = '通信エラーが発生しました。';
+    } catch (error) {
+        uploadError.value = error instanceof PrepressPdfError ? error.message : '通信エラーが発生しました。';
     } finally {
         uploadingImage.value = false;
     }

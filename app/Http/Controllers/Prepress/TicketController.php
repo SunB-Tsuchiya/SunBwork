@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class TicketController extends Controller
 {
@@ -205,30 +206,15 @@ class TicketController extends Controller
         $submissionDate  = !empty($validated['submission_date'])  ? str_replace('/', '-', $validated['submission_date'])  : null;
         $sbDeliveryDate  = !empty($validated['sb_delivery_date']) ? str_replace('/', '-', $validated['sb_delivery_date']) : null;
 
-        $imagePath        = $ticket->image_path;
-        $originalFilename = $ticket->original_filename;
+        $previousImagePath = $ticket->image_path;
+        $imagePath         = $previousImagePath;
+        $originalFilename  = $ticket->original_filename;
 
         if ($request->hasFile('image') && $request->file('image')->isValid()) {
-            // 旧画像を削除（案件共有でなければ）
-            if ($ticket->image_path) {
-                $sharedWithJob = $ticket->project_job_id
-                    && optional(ProjectJob::find($ticket->project_job_id))->image_path === $ticket->image_path;
-                if (!$sharedWithJob) {
-                    $this->imageService->delete($ticket->image_path);
-                }
-            }
-            $imageMeta        = $this->imageService->convertAndStore($request->file('image'));
-            $imagePath        = $imageMeta['path'] ?? null;
-            $originalFilename = $imageMeta['original_filename'] ?? null;
+            $imageMeta        = $this->convertUploadedImage($request);
+            $imagePath        = $imageMeta['path'];
+            $originalFilename = $imageMeta['original_filename'];
         } elseif (!$request->boolean('keep_image')) {
-            // 画像削除指示
-            if ($ticket->image_path) {
-                $sharedWithJob = $ticket->project_job_id
-                    && optional(ProjectJob::find($ticket->project_job_id))->image_path === $ticket->image_path;
-                if (!$sharedWithJob) {
-                    $this->imageService->delete($ticket->image_path);
-                }
-            }
             $imagePath        = null;
             $originalFilename = null;
         }
@@ -247,6 +233,8 @@ class TicketController extends Controller
             'image_path'        => $imagePath,
             'original_filename' => $originalFilename,
         ]);
+
+        $this->deleteReplacedImage($ticket, $previousImagePath);
 
         return redirect()->route('prepress.tickets.show', $ticket)
             ->with('success', '伝票「' . $ticket->title . '」を更新しました。');
@@ -271,6 +259,7 @@ class TicketController extends Controller
             'project_job_id'     => ['nullable', 'integer', 'exists:project_jobs,id'],
             'use_job_image'      => ['nullable', 'boolean'],
             'tmp_ocr_image_path' => ['nullable', 'string', 'max:500'],
+            'tmp_ocr_original_filename' => ['nullable', 'string', 'max:255'],
         ]);
 
         // 受注番号の重複チェック
@@ -305,12 +294,12 @@ class TicketController extends Controller
 
         if ($request->hasFile('image') && $request->file('image')->isValid()) {
             // 新規アップロード
-            $imageMeta        = $this->imageService->convertAndStore($request->file('image'));
-            $imagePath        = $imageMeta['path'] ?? null;
-            $originalFilename = $imageMeta['original_filename'] ?? null;
+            $imageMeta        = $this->convertUploadedImage($request);
+            $imagePath        = $imageMeta['path'];
+            $originalFilename = $imageMeta['original_filename'];
 
             // 案件に画像がなければ逆向き同期（同一パスを共有）
-            if ($job && !$job->image_path && $imagePath) {
+            if ($job && !$job->image_path) {
                 $job->update([
                     'image_path'        => $imagePath,
                     'original_filename' => $originalFilename,
@@ -324,7 +313,8 @@ class TicketController extends Controller
                 && \Illuminate\Support\Facades\Storage::disk('public')->exists($tmpPath)
             ) {
                 $imagePath        = $tmpPath;
-                $originalFilename = basename($tmpPath);
+                $originalFilename = basename(str_replace('\\', '/', $validated['tmp_ocr_original_filename'] ?? ''))
+                    ?: basename($tmpPath);
             }
         } elseif ($request->boolean('use_job_image') && $job && $job->image_path) {
             // 案件の画像を伝票に共有（ファイルコピーなし・同一パス参照）
@@ -375,26 +365,20 @@ class TicketController extends Controller
             'image' => ['required', 'file', 'mimes:jpg,jpeg,png,gif,webp,heic,heif,pdf', 'max:20480'],
         ]);
 
-        // 旧画像が案件と共有されていない場合のみ削除
-        if ($ticket->image_path) {
-            $sharedWithJob = $ticket->project_job_id
-                && optional(ProjectJob::find($ticket->project_job_id))->image_path === $ticket->image_path;
-            if (!$sharedWithJob) {
-                $this->imageService->delete($ticket->image_path);
-            }
-        }
-
-        $imageMeta        = $this->imageService->convertAndStore($request->file('image'));
-        $imagePath        = $imageMeta['path'] ?? null;
-        $originalFilename = $imageMeta['original_filename'] ?? null;
+        $previousImagePath = $ticket->image_path;
+        $imageMeta        = $this->convertUploadedImage($request);
+        $imagePath        = $imageMeta['path'];
+        $originalFilename = $imageMeta['original_filename'];
 
         $ticket->update([
             'image_path'        => $imagePath,
             'original_filename' => $originalFilename,
         ]);
 
+        $this->deleteReplacedImage($ticket, $previousImagePath);
+
         // 案件に画像がなければ逆向き同期
-        if ($ticket->project_job_id && $imagePath) {
+        if ($ticket->project_job_id) {
             $job = ProjectJob::find($ticket->project_job_id);
             if ($job && !$job->image_path) {
                 $job->update([
@@ -409,6 +393,31 @@ class TicketController extends Controller
             'image_url'         => $imagePath ? Storage::disk('public')->url($imagePath) : null,
             'original_filename' => $originalFilename,
         ]);
+    }
+
+    private function convertUploadedImage(Request $request): array
+    {
+        $imageMeta = $this->imageService->convertAndStore($request->file('image'));
+        if ($imageMeta === null) {
+            throw ValidationException::withMessages([
+                'image' => '添付ファイルを画像に変換できませんでした。',
+            ]);
+        }
+
+        return $imageMeta;
+    }
+
+    private function deleteReplacedImage(PrepressTicket $ticket, ?string $previousImagePath): void
+    {
+        if (!$previousImagePath || $previousImagePath === $ticket->image_path) {
+            return;
+        }
+
+        $sharedWithJob = $ticket->project_job_id
+            && optional(ProjectJob::find($ticket->project_job_id))->image_path === $previousImagePath;
+        if (!$sharedWithJob) {
+            $this->imageService->delete($previousImagePath);
+        }
     }
 
     public function destroy(Request $request, PrepressTicket $ticket)

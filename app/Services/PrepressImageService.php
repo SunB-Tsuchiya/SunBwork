@@ -54,9 +54,8 @@ class PrepressImageService
 
     private function isPdf(UploadedFile $file): bool
     {
-        $mime = $file->getMimeType();
-        $ext  = strtolower($file->getClientOriginalExtension());
-        return $mime === 'application/pdf' || $ext === 'pdf';
+        // ブラウザーでPDFを画像化した場合も、元のファイル名はそのまま保持する。
+        return $file->getMimeType() === 'application/pdf';
     }
 
     /**
@@ -97,7 +96,9 @@ class PrepressImageService
 
         $filename    = Str::uuid() . '.jpg';
         $storagePath = self::STORAGE_DIR . '/' . $filename;
-        Storage::disk('public')->put($storagePath, $jpegBlob);
+        if (!Storage::disk('public')->put($storagePath, $jpegBlob)) {
+            throw new \RuntimeException('Could not store the converted prepress PDF.');
+        }
 
         return [
             'path'              => $storagePath,
@@ -125,7 +126,9 @@ class PrepressImageService
         $filename    = Str::uuid() . '.jpg';
         $storagePath = self::STORAGE_DIR . '/' . $filename;
         $encoded     = $img->toJpeg(self::JPEG_QUALITY);
-        Storage::disk('public')->put($storagePath, (string) $encoded);
+        if (!Storage::disk('public')->put($storagePath, (string) $encoded)) {
+            throw new \RuntimeException('Could not store the converted prepress image.');
+        }
 
         return [
             'path'              => $storagePath,

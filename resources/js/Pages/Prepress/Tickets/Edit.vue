@@ -1,4 +1,5 @@
 <script setup>
+import { PrepressPdfError, preparePrepressUpload } from '@/composables/preparePrepressUpload';
 import AppLayout from '@/layouts/AppLayout.vue';
 import OcrModal from '@/Components/Prepress/OcrModal.vue';
 import DateInput from '@/Components/Prepress/DateInput.vue';
@@ -31,22 +32,28 @@ const form = useForm({
 
 // ── OCR ──────────────────────────────────────────────────
 const isOcrLoading = ref(false);
+const isPreparingUpload = ref(false);
 const showOcrModal = ref(false);
 const ocrResult    = ref({});
 
 async function triggerOcr(file) {
     isOcrLoading.value = true;
     showOcrModal.value = false;
-    const fd   = new FormData();
-    fd.append('image', file);
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
     try {
+        const fd = new FormData();
+        fd.append('image', await preparePrepressUpload(file));
         const res = await axios.post(route('prepress.ocr.analyze'), fd, {
             headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'multipart/form-data' },
         });
+        if (file !== form.image) return;
         ocrResult.value    = res.data;
         showOcrModal.value = true;
-    } catch { /* ignore */ } finally {
+    } catch (error) {
+        if (file === form.image && error instanceof PrepressPdfError) {
+            form.setError('image', error.message);
+        }
+    } finally {
         isOcrLoading.value = false;
     }
 }
@@ -67,8 +74,6 @@ async function onOcrApply(result) {
     }
 
     if (result.tmp_image_path) {
-        form.image      = null;
-        form.keep_image = false;
         previewUrl.value  = result.image_url || previewUrl.value;
         previewName.value = result.original_filename || previewName.value;
     }
@@ -157,6 +162,7 @@ const showLightbox = ref(false);
 
 function handleFileSelect(file) {
     if (!file) return;
+    form.clearErrors('image');
     form.image      = file;
     form.keep_image = false;
     previewName.value = file.name;
@@ -182,6 +188,7 @@ function onFileInputChange(e) {
 }
 
 function removeImage() {
+    form.clearErrors('image');
     form.image      = null;
     form.keep_image = false;
     previewUrl.value  = null;
@@ -189,11 +196,24 @@ function removeImage() {
 }
 
 // ── 送信 ─────────────────────────────────────────────
-function submit() {
-    form.post(route('prepress.tickets.update', { ticket: props.ticket.id }), {
-        forceFormData: true,
-        preserveScroll: true,
-    });
+async function submit() {
+    if (isPreparingUpload.value || form.processing) return;
+    const selectedFile = form.image;
+    isPreparingUpload.value = true;
+    try {
+        const image = await preparePrepressUpload(selectedFile);
+        if (selectedFile !== form.image) return;
+        form.transform(data => ({ ...data, image })).post(route('prepress.tickets.update', { ticket: props.ticket.id }), {
+            forceFormData: true,
+            preserveScroll: true,
+        });
+    } catch (error) {
+        if (selectedFile === form.image) {
+            form.setError('image', error.message);
+        }
+    } finally {
+        isPreparingUpload.value = false;
+    }
 }
 
 const isMobile = computed(() => {
@@ -451,7 +471,7 @@ const isMobile = computed(() => {
                         >← 詳細に戻る</a>
                         <button
                             type="submit"
-                            :disabled="form.processing"
+                            :disabled="form.processing || isPreparingUpload"
                             class="rounded-lg bg-green-700 px-6 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60"
                         >
                             {{ form.processing ? '保存中...' : '更新' }}

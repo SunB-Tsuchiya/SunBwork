@@ -1,4 +1,5 @@
 <script setup>
+import { PrepressPdfError, preparePrepressUpload } from '@/composables/preparePrepressUpload';
 import AppLayout from '@/layouts/AppLayout.vue';
 import OcrModal from '@/Components/Prepress/OcrModal.vue';
 import DateInput from '@/Components/Prepress/DateInput.vue';
@@ -28,27 +29,32 @@ const form = useForm({
     project_job_id:     props.prefill.project_job_id ?? '',
     use_job_image:      !!(props.prefill.job_image_path),
     tmp_ocr_image_path: props.prefill.tmp_ocr_image_path ?? '',
+    tmp_ocr_original_filename: props.prefill.original_filename ?? '',
 });
 
 // ── OCR ──────────────────────────────────────────────────
 const isOcrLoading = ref(false);
+const isPreparingUpload = ref(false);
 const showOcrModal = ref(false);
 const ocrResult    = ref({});
 
 async function triggerOcr(file) {
     isOcrLoading.value = true;
     showOcrModal.value = false;
-    const fd   = new FormData();
-    fd.append('image', file);
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
     try {
+        const fd = new FormData();
+        fd.append('image', await preparePrepressUpload(file));
         const res = await axios.post(route('prepress.ocr.analyze'), fd, {
             headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'multipart/form-data' },
         });
+        if (file !== form.image) return;
         ocrResult.value    = res.data;
         showOcrModal.value = true;
-    } catch {
-        // OCR失敗時は無視してフォームをそのまま使う
+    } catch (error) {
+        if (file === form.image && error instanceof PrepressPdfError) {
+            form.setError('image', error.message);
+        }
     } finally {
         isOcrLoading.value = false;
     }
@@ -61,6 +67,7 @@ async function onOcrApply(result) {
     form.client_id          = result.client_id   || '';
     form.client_name        = result.client_name || form.client_name;
     form.tmp_ocr_image_path = result.tmp_image_path || '';
+    form.tmp_ocr_original_filename = result.original_filename || '';
 
     // client_id が確定したら client_code を API で解決して表示
     clientCodeInput.value = '';
@@ -165,6 +172,7 @@ const showLightbox  = ref(false);
 
 function handleFileSelect(file) {
     if (!file) return;
+    form.clearErrors('image');
     form.image = file;
     form.use_job_image = false;
     isJobImage.value = false;
@@ -195,20 +203,35 @@ function onFileInputChange(e) {
 }
 
 function removeImage() {
+    form.clearErrors('image');
     form.image              = null;
     form.use_job_image      = false;
     form.tmp_ocr_image_path = '';
+    form.tmp_ocr_original_filename = '';
     isJobImage.value        = false;
     previewUrl.value        = null;
     previewName.value       = '';
 }
 
 // ── 送信 ─────────────────────────────────────────────
-function submit() {
-    form.post(route('prepress.tickets.store'), {
-        forceFormData: true,
-        preserveScroll: true,
-    });
+async function submit() {
+    if (isPreparingUpload.value || form.processing) return;
+    const selectedFile = form.image;
+    isPreparingUpload.value = true;
+    try {
+        const image = await preparePrepressUpload(selectedFile);
+        if (selectedFile !== form.image) return;
+        form.transform(data => ({ ...data, image })).post(route('prepress.tickets.store'), {
+            forceFormData: true,
+            preserveScroll: true,
+        });
+    } catch (error) {
+        if (selectedFile === form.image) {
+            form.setError('image', error.message);
+        }
+    } finally {
+        isPreparingUpload.value = false;
+    }
 }
 
 // モバイル判定（スマホ時のみカメラボタンを表示）
@@ -475,7 +498,7 @@ const isMobile = computed(() => {
                         <a :href="route('prepress.tickets.index')" class="text-sm text-gray-500 hover:text-gray-700">← 一覧に戻る</a>
                         <button
                             type="submit"
-                            :disabled="form.processing"
+                            :disabled="form.processing || isPreparingUpload"
                             class="rounded-lg bg-green-700 px-6 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60"
                         >
                             {{ form.processing ? '保存中...' : '作成' }}

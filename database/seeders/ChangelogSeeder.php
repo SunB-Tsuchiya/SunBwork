@@ -7,6 +7,16 @@ use Illuminate\Database\Seeder;
 
 class ChangelogSeeder extends Seeder
 {
+    public function seedPrepressPdfUpload(): void
+    {
+        Changelog::updateOrCreate(['version' => 'prepress-pdf-upload-1'], [
+            'title' => '製版伝票のPDF取り込みを復旧',
+            'released_at' => '2026-12-10',
+            'summary' => 'PDFの先頭ページをブラウザーで画像に変換し、製版伝票へ添付できるようにしました。',
+            'body' => '<section class="cl-feature"><h3>製版伝票</h3><ul><li>PDFの先頭ページを添付画像として保存できます。</li><li>変換に失敗した場合は画面にエラーを表示し、既存の添付画像を保持します。</li></ul></section>',
+        ]);
+    }
+
     public function seedScheduleOtherSplit(): void
     {
         (new ScheduleOtherSplitChangelogSeeder())->run();
@@ -157,6 +167,7 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        $this->seedPrepressPdfUpload();
         if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'transport-expense-carryover-1') {
             (new TransportCarryoverChangelogSeeder())->run();
         }
