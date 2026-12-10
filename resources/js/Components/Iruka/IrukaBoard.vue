@@ -1,15 +1,15 @@
 <template>
     <div class="mx-auto max-w-2xl rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
 
-        <header v-if="isSunbrain" class="border-b border-gray-200 px-4 py-3">
+        <header v-if="isSunbrain" class="border-b border-blue-100 bg-blue-50 px-4 py-3">
             <h2 class="text-base font-semibold text-gray-900">在籍ボード</h2>
             <p class="mt-2 text-sm font-medium text-gray-800">こまめな更新をお願いします</p>
             <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-700">
                 <li>外出の際は、予定戻り時間の記入をお願いします。</li>
-                <li>1時間以上離席する際は、「離席」に変更ください。<br>その際、予定戻り時間の記入もお願いします。</li>
+                <li>1時間以上離席する際は、「離席」に変更ください。その際、予定戻り時間の記入もお願いします。</li>
                 <li>外出NRの場合は、翌日の予定も記入をお願いします。</li>
             </ul>
-            <dl class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-100 pt-2 text-sm">
+            <dl class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-blue-100 pt-2 text-sm">
                 <div v-for="{ name, number } in officePhones" :key="name" class="flex items-baseline">
                     <dt class="font-medium text-gray-700">{{ name }}：</dt>
                     <dd><a :href="`tel:${number}`" class="text-blue-700 hover:underline">{{ number }}</a></dd>
