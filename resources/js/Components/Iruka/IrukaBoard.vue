@@ -1,6 +1,22 @@
 <template>
     <div class="mx-auto max-w-2xl rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden">
 
+        <header v-if="isSunbrain" class="border-b border-gray-200 px-4 py-3">
+            <h2 class="text-base font-semibold text-gray-900">在籍ボード</h2>
+            <p class="mt-2 text-sm font-medium text-gray-800">こまめな更新をお願いします</p>
+            <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                <li>外出の際は、予定戻り時間の記入をお願いします。</li>
+                <li>1時間以上離席する際は、「離席」に変更ください。<br>その際、予定戻り時間の記入もお願いします。</li>
+                <li>外出NRの場合は、翌日の予定も記入をお願いします。</li>
+            </ul>
+            <dl class="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-gray-100 pt-2 text-sm">
+                <div v-for="{ name, number } in officePhones" :key="name" class="flex items-baseline">
+                    <dt class="font-medium text-gray-700">{{ name }}：</dt>
+                    <dd><a :href="`tel:${number}`" class="text-blue-700 hover:underline">{{ number }}</a></dd>
+                </div>
+            </dl>
+        </header>
+
         <!-- 部署タブ（複数部署のときのみ表示） -->
         <div v-if="deptTabs.length > 1" class="flex border-b border-gray-200 bg-gray-50 overflow-x-auto">
             <button
@@ -92,6 +108,7 @@
 </template>
 
 <script setup>
+import { usePage } from '@inertiajs/vue3';
 import { ref, computed, watch, onMounted, onUnmounted, inject } from 'vue';
 import IrukaStatusModal from './IrukaStatusModal.vue';
 import { getStatus, resolveStatus } from './statusConfig.js';
@@ -100,6 +117,14 @@ const props = defineProps({
     departments:   { type: Array,  default: () => [] },
     defaultDeptId: { type: Number, default: null },
 });
+
+const page = usePage();
+const isSunbrain = computed(() => page.props.auth?.companyType === 'sunbrain');
+const officePhones = [
+    { name: '組版', number: '03-3823-3164' },
+    { name: '製版', number: '03-3927-7279' },
+    { name: '総務', number: '03-3823-3161' },
+];
 
 const authUser = inject('authUser', null);
 const users    = ref([]);
