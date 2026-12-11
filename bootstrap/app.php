@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+        $middleware->trimStrings(except: ['scratchpad_text']);
 
         // Ensure API routes can authenticate first-party SPA requests using
         // Sanctum's stateful session cookies.

@@ -7,6 +7,16 @@ use Illuminate\Database\Seeder;
 
 class ChangelogSeeder extends Seeder
 {
+    public function seedPersonalCalendarScratchpad(): void
+    {
+        Changelog::updateOrCreate(['version' => 'calendar-scratchpad-1'], [
+            'title' => 'Userカレンダーに本人用の備忘録を追加',
+            'released_at' => '2026-12-11',
+            'summary' => '日付を決めず、忘れたくないことを備忘録に書いておけます。',
+            'body' => '<section class="cl-feature"><h3>備忘録</h3><p>Userカレンダーの「備忘録」から、本人用のメモを編集・保存できます。</p></section>',
+        ]);
+    }
+
     public function seedPersonalCalendarDisplay(): void
     {
         Changelog::updateOrCreate(['version' => 'personal-calendar-display-1'], [
@@ -177,6 +187,7 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        $this->seedPersonalCalendarScratchpad();
         $this->seedPersonalCalendarDisplay();
         $this->seedPrepressPdfUpload();
         if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'transport-expense-carryover-1') {

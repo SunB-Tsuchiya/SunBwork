@@ -360,6 +360,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::put('/{plan}', [App\Http\Controllers\User\PersonalAbsencePlanController::class, 'update'])->whereNumber('plan')->name('update');
         Route::delete('/{plan}', [App\Http\Controllers\User\PersonalAbsencePlanController::class, 'destroy'])->whereNumber('plan')->name('destroy');
     });
+    Route::get('/personal-calendar/scratchpad', [App\Http\Controllers\User\PersonalScratchpadController::class, 'show'])->name('personal_calendar.scratchpad.show');
+    Route::put('/personal-calendar/scratchpad', [App\Http\Controllers\User\PersonalScratchpadController::class, 'update'])->name('personal_calendar.scratchpad.update');
     Route::prefix('personal-calendar/items')->name('personal_calendar.items.')->group(function () {
         Route::get('/', [App\Http\Controllers\User\PersonalCalendarController::class, 'index'])->name('index');
         Route::post('/', [App\Http\Controllers\User\PersonalCalendarController::class, 'store'])->name('store');

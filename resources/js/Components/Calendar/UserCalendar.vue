@@ -10,6 +10,7 @@ import { usePersonalCalendarState } from '@/Composables/usePersonalCalendarState
 import PersonalTodoList from '@/Components/Calendar/PersonalTodoList.vue';
 import PersonalCalendarItemModal from '@/Components/Calendar/PersonalCalendarItemModal.vue';
 import PersonalMonthPlanner from '@/Components/Calendar/PersonalMonthPlanner.vue';
+import PersonalScratchpad from '@/Components/Calendar/PersonalScratchpad.vue';
 import WeekView         from '@/Components/Schedule/WeekView.vue';
 import EventModal       from '@/Components/Schedule/EventModal.vue';
 import EventDetailModal from '@/Components/Schedule/EventDetailModal.vue';
@@ -703,6 +704,8 @@ async function saveWeekBreaks() {
             <button v-if="viewMode === 'month'" type="button" :aria-expanded="monthSidebarOpen"
                 class="hidden rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-50 md:inline-flex"
                 @click="monthSidebarOpen = !monthSidebarOpen">{{ personalMonthEnabled ? 'ミニカレンダー・TODO' : 'ミニカレンダー' }}</button>
+            <PersonalScratchpad v-if="personalMonthEnabled"
+                :key="`${calendarOwner}:${page.props.auth?.superAdminContextId ?? ''}`" />
             <Link v-if="personalMonthEnabled" :href="personalState.todoHref" class="rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 hover:bg-blue-50">個人TODO</Link>
             <button v-if="personalMonthEnabled" type="button" :aria-expanded="personalState.mobileOpen" class="rounded border border-blue-300 px-3 py-1.5 text-sm text-blue-700 md:hidden" @click="personalState.openMobile">TODO {{ personalState.data.todo_total }}件</button>
             <button v-if="departmentWorkEnabled"
