@@ -69,13 +69,43 @@ class ExternalBoardTest extends TestCase
         Mail::assertNothingSent();
     }
 
-    public function test_code_mail_is_sent_from_the_dedicated_address(): void
+    public function test_code_mail_uses_the_dedicated_account_when_configured(): void
     {
+        config([
+            'mail.mailers.external_board.username' => 'zaiseki@sun-brain.co.jp',
+            'mail.mailers.external_board.password' => 'dummy-password',
+        ]);
         Mail::fake();
         $this->postJson(route('external.presence.code'), ['email' => 'taro@suna.co.jp'])->assertOk();
 
         Mail::assertSent(ExternalBoardCodeMail::class, fn ($m) => $m->hasTo('taro@suna.co.jp')
+            && $m->mailer === 'external_board'
             && $m->hasFrom('zaiseki@sun-brain.co.jp', 'サン・ブレーン 在籍ボード'));
+    }
+
+    public function test_code_mail_falls_back_to_the_default_mailer_when_not_configured(): void
+    {
+        // 専用アカウント未設定: 通常の送信設定のまま、送信元も上書きしない（ログインと送信元の不一致を避ける）
+        config([
+            'mail.mailers.external_board.username' => null,
+            'mail.mailers.external_board.password' => null,
+        ]);
+        Mail::fake();
+        $this->postJson(route('external.presence.code'), ['email' => 'taro@suna.co.jp'])->assertOk();
+
+        Mail::assertSent(ExternalBoardCodeMail::class, fn ($m) => $m->hasTo('taro@suna.co.jp')
+            && $m->mailer === config('mail.default')
+            && $m->envelope()->from === null);
+    }
+
+    public function test_dedicated_mailer_needs_both_username_and_password(): void
+    {
+        config(['mail.mailers.external_board.username' => 'zaiseki@sun-brain.co.jp', 'mail.mailers.external_board.password' => null]);
+        $this->assertFalse(ExternalBoardCodeMail::usesDedicatedMailer());
+        config(['mail.mailers.external_board.username' => null, 'mail.mailers.external_board.password' => 'x']);
+        $this->assertFalse(ExternalBoardCodeMail::usesDedicatedMailer());
+        config(['mail.mailers.external_board.username' => 'zaiseki@sun-brain.co.jp', 'mail.mailers.external_board.password' => 'x']);
+        $this->assertTrue(ExternalBoardCodeMail::usesDedicatedMailer());
     }
 
     public function test_wrong_code_is_rejected(): void

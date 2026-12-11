@@ -65,7 +65,11 @@ class ExternalBoardAuthService
         ]);
 
         try {
-            Mail::to($email)->send(new ExternalBoardCodeMail($code, ExternalBoardCode::VALID_MINUTES));
+            // 専用アカウントの設定が揃っていればそれで、なければ通常の送信設定で送る
+            $mailer = ExternalBoardCodeMail::usesDedicatedMailer()
+                ? ExternalBoardCodeMail::DEDICATED_MAILER
+                : config('mail.default');
+            Mail::mailer($mailer)->to($email)->send(new ExternalBoardCodeMail($code, ExternalBoardCode::VALID_MINUTES));
         } catch (\Throwable $e) {
             // 送信失敗も呼び出し側には伝えない（列挙対策）。原因調査用にログのみ残す
             Log::error('ExternalBoard: 認証コードのメール送信に失敗', ['error' => $e->getMessage()]);
