@@ -69,6 +69,15 @@ class ExternalBoardTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_code_mail_is_sent_from_the_dedicated_address(): void
+    {
+        Mail::fake();
+        $this->postJson(route('external.presence.code'), ['email' => 'taro@suna.co.jp'])->assertOk();
+
+        Mail::assertSent(ExternalBoardCodeMail::class, fn ($m) => $m->hasTo('taro@suna.co.jp')
+            && $m->hasFrom('zaiseki@sun-brain.co.jp', 'サン・ブレーン 在籍ボード'));
+    }
+
     public function test_wrong_code_is_rejected(): void
     {
         Mail::fake();
