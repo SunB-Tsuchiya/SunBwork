@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, toRefs, watch } from 'vue';
 import { FIRST_YEAR, LAST_YEAR, YEAR_WEEK_HEIGHT, usePersonalYearScroll } from '@/Composables/usePersonalYearScroll';
+import PersonalCalendarItemModal from './PersonalCalendarItemModal.vue';
 import MonthView from '@/Components/Schedule/MonthView.vue';
 import { calendarAgendaTime, eventsByCalendarDate, isCalendarJob, personalItemTypes, personalMonthEvents } from '@/utils/personalMonthCalendar';
 
@@ -16,7 +17,7 @@ const props = defineProps({
     state: { type: Object, required: true },
 });
 const emit = defineEmits(['event-click', 'add-scheduled-event', 'visible-week', 'go-to-date', 'reload-events']);
-const { showJobs, showCompleted, data, loading, error, range } = toRefs(props.state);
+const { monthDisplay, data, loading, error, range } = toRefs(props.state);
 
 const { scroller, weeks, onScroll } = usePersonalYearScroll(
     () => props.navigation,
@@ -39,6 +40,9 @@ const selectedDateLabel = computed(() => {
     return `${Number(month)}月${Number(day)}日`;
 });
 const agenda = ref(null);
+const memoDraft = ref(null);
+const memoEditor = ref(null);
+const memoAddButton = ref(null);
 let selectionTrigger;
 const hiddenByDate = ref({});
 const storageKey = computed(() => props.ownerKey && 'user_calendar_hidden_month_items_' + props.ownerKey);
@@ -56,12 +60,25 @@ const isHidden = (day, event) => {
     const keys = hiddenByDate.value[day];
     return Array.isArray(keys) && keys.includes(eventKey(event));
 };
-const jobFiltered = event => props.personalEnabled && !showJobs.value && isCalendarJob(event);
+const isMemo = event => event._personal_item?.item_type === 'memo';
+function monthTypeOff(event) {
+    if (!props.personalEnabled || event._is_diary || isMemo(event)) return '';
+    if (isCalendarJob(event)) return monthDisplay.value.jobs ? '' : 'ジョブ表示オフ';
+    if (event._personal_item?.item_type === 'todo') return monthDisplay.value.todos ? '' : 'TODO表示オフ';
+    return monthDisplay.value.events ? '' : '予定表示オフ';
+}
 const allMonthEvents = computed(() => [
     ...props.events,
     ...(props.personalEnabled ? personalMonthEvents(data.value.items, range.value.start, range.value.end) : []),
 ]);
-const monthEvents = computed(() => allMonthEvents.value.filter(event => !jobFiltered(event)));
+const memoDates = computed(() => new Set(allMonthEvents.value
+    .filter(event => isMemo(event) && !isHidden(event._personal_item.start_date, event))
+    .map(event => event._personal_item.start_date)));
+const monthEvents = computed(() => allMonthEvents.value.filter(event => {
+    if (isMemo(event) || monthTypeOff(event)) return false;
+    const item = event._personal_item;
+    return item?.item_type !== 'todo' || !item.completed || monthDisplay.value.completedTodos;
+}));
 const monthGrid = computed(() => {
     const days = eventsByCalendarDate(monthEvents.value, range.value.start, range.value.end);
     for (const [day, events] of days) {
@@ -70,15 +87,29 @@ const monthGrid = computed(() => {
     }
     return days;
 });
-const agendaEvents = computed(() => {
-    if (!selectedDate.value) return [];
+const dayEvents = computed(() => {
     const day = selectedDate.value;
-    const rows = eventsByCalendarDate(allMonthEvents.value, day, day).get(day) ?? [];
-    return rows.map((event) => ({
-        event, time: calendarAgendaTime(event, day), key: eventKey(event),
-        type: personalItemTypes[event._personal_item?.item_type] ?? (isCalendarJob(event) ? 'ジョブ' : '予定'),
-    })).sort((a, b) => a.time.localeCompare(b.time));
+    return day ? eventsByCalendarDate(allMonthEvents.value, day, day).get(day) ?? [] : [];
 });
+const agendaEvents = computed(() => dayEvents.value.filter(event => !isMemo(event)).map(event => ({
+    event, time: calendarAgendaTime(event, selectedDate.value), key: eventKey(event), displayOff: monthTypeOff(event),
+    type: personalItemTypes[event._personal_item?.item_type] ?? (isCalendarJob(event) ? 'ジョブ' : '予定'),
+})).sort((a, b) => a.time.localeCompare(b.time)));
+const agendaMemos = computed(() => dayEvents.value.filter(isMemo));
+
+function openMemo(item = null) {
+    memoDraft.value = { item };
+}
+async function closeMemo() {
+    memoDraft.value = null;
+    await nextTick();
+    memoAddButton.value?.focus({ preventScroll: true });
+}
+async function saveMemo() {
+    if (!memoDraft.value) return;
+    await closeMemo();
+    await props.state.load();
+}
 
 async function showDay(day, trigger) {
     selectionTrigger = trigger ?? document.activeElement;
@@ -87,12 +118,15 @@ async function showDay(day, trigger) {
     if (agenda.value && !agenda.value.open) agenda.value.showModal();
 }
 function closeDay(restoreFocus = true) {
+    if (restoreFocus && memoEditor.value && !memoEditor.value.canClose()) return false;
+    memoDraft.value = null;
     agenda.value?.close();
     selectedDate.value = '';
     if (restoreFocus) selectionTrigger?.focus?.({ preventScroll: true });
     selectionTrigger = null;
+    return true;
 }
-watch(() => props.ownerKey, () => closeDay(false));
+watch(() => [props.ownerKey, props.personalEnabled], () => closeDay(false));
 
 function setMonthDisplay(event, visible) {
     const day = selectedDate.value;
@@ -109,12 +143,12 @@ function setMonthDisplay(event, visible) {
 }
 function addItem(type) {
     const day = selectedDate.value;
-    closeDay();
+    if (!closeDay()) return;
     if (type === 'scheduled') emit('add-scheduled-event', day);
     else props.state.create(day, '', type);
 }
 function clicked(event) {
-    if (selectedDate.value) closeDay();
+    if (selectedDate.value && !closeDay()) return;
     if (event._personal_item) props.state.edit(event._personal_item);
     else emit('event-click', event);
 }
@@ -133,10 +167,25 @@ function clicked(event) {
                 </select>
                 <button type="submit" class="rounded border px-3 py-1 hover:bg-blue-50">移動</button>
             </form>
-            <template v-if="personalEnabled">
-                <label class="flex items-center gap-2"><input v-model="showJobs" type="checkbox" />ジョブも表示</label>
-                <label class="flex items-center gap-2"><input v-model="showCompleted" type="checkbox" />完了も表示</label>
-            </template>
+            <details v-if="personalEnabled" class="relative">
+                <summary class="cursor-pointer rounded border px-3 py-1 hover:bg-blue-50">表示</summary>
+                <fieldset class="z-20 mt-1 w-max space-y-2 rounded border border-gray-200 bg-white p-3 shadow-lg sm:absolute sm:left-0">
+                    <legend class="sr-only">月間カレンダーに表示する項目</legend>
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" :checked="monthDisplay.events" @change="state.setMonthFilter('events', $event.target.checked)" />予定
+                    </label>
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" :checked="monthDisplay.todos" @change="state.setMonthFilter('todos', $event.target.checked)" />TODO
+                    </label>
+                    <label class="ml-5 flex items-center gap-2" :class="{ 'text-gray-500': !monthDisplay.todos }">
+                        <input type="checkbox" :checked="monthDisplay.completedTodos" :disabled="!monthDisplay.todos"
+                            @change="state.setMonthFilter('completedTodos', $event.target.checked)" />完了したTODOも表示
+                    </label>
+                    <label class="flex items-center gap-2">
+                        <input type="checkbox" :checked="monthDisplay.jobs" @change="state.setMonthFilter('jobs', $event.target.checked)" />ジョブ
+                    </label>
+                </fieldset>
+            </details>
             <span v-if="loading || eventsLoading" role="status" class="text-xs text-gray-500">予定を読み込み中…</span>
         </div>
         <p v-if="eventsError" role="alert" class="rounded bg-red-50 p-3 text-sm text-red-700">{{ eventsError }} <button type="button" class="underline" @click="emit('reload-events')">再読み込み</button></p>
@@ -145,7 +194,8 @@ function clicked(event) {
 
         <Teleport to="body">
         <dialog v-if="selectedDate" ref="agenda" aria-labelledby="calendar-selected-date"
-            class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-auto rounded-xl border border-blue-200 bg-white p-4 shadow-xl backdrop:bg-black/40"
+            class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] overflow-auto rounded-xl border border-blue-200 bg-white p-4 shadow-xl backdrop:bg-black/40"
+            :class="memoDraft ? 'max-w-5xl' : 'max-w-3xl'"
             @cancel.prevent="closeDay()">
 
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -156,7 +206,7 @@ function clicked(event) {
                         <div class="mt-2 flex flex-wrap gap-2 text-sm">
                             <button type="button" class="rounded border px-3 py-1.5 hover:bg-blue-50" @click="addItem('scheduled')">会議などの予定</button>
                             <template v-if="personalEnabled">
-                                <button v-for="type in ['event', 'memo', 'todo', 'deadline']" :key="type" type="button"
+                                <button v-for="type in ['event', 'todo', 'deadline']" :key="type" type="button"
                                     class="rounded border px-3 py-1.5 hover:bg-blue-50" @click="addItem(type)">{{ personalItemTypes[type] }}</button>
                             </template>
                         </div>
@@ -164,24 +214,54 @@ function clicked(event) {
                     <button type="button" class="rounded border px-3 py-1.5 text-sm hover:bg-blue-50" @click="closeDay()">閉じる</button>
                 </div>
             </div>
-            <p v-if="loading || eventsLoading" role="status" class="mt-3 text-sm text-gray-500">予定を読み込み中…</p>
-            <p v-else-if="error || eventsError" role="alert" class="mt-3 text-sm text-red-700">一部の予定を取得できませんでした。
-                <button type="button" class="underline" @click="state.load(); emit('reload-events')">再読み込み</button></p>
-            <p v-else-if="!agendaEvents.length" class="mt-3 text-sm text-gray-500">この日の予定はありません。</p>
-            <ul v-if="agendaEvents.length" class="mt-2 divide-y">
-                <li v-for="{ event, time, type, key } in agendaEvents" :key="key"
-                    class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                    <span class="min-w-10 text-xs text-gray-600">{{ time }}</span>
-                    <span class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{{ type }}</span>
-                    <button type="button" class="min-w-0 flex-1 break-words rounded px-2 py-1 text-left text-blue-800 hover:bg-blue-50 focus-visible:bg-blue-50"
-                        @click="clicked(event)">{{ event._personal_item?.title ?? event.title }} <span aria-hidden="true">›</span></button>
-                    <label class="flex shrink-0 items-center gap-1.5 text-xs text-gray-700">
-                        <input type="checkbox" :checked="!isHidden(selectedDate, event) && !jobFiltered(event)" :disabled="jobFiltered(event)"
-                            :aria-label="`${event._personal_item?.title ?? event.title}を月間に表示`"
-                            @change="setMonthDisplay(event, $event.target.checked)" />{{ jobFiltered(event) ? 'ジョブ表示オフ' : '月間に表示' }}
-                    </label>
-                </li>
-            </ul>
+            <div class="mt-3 grid items-start gap-4" :class="{ 'lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.65fr)]': memoDraft }">
+                <div class="min-w-0">
+                    <p v-if="loading || eventsLoading" role="status" class="text-sm text-gray-500">予定を読み込み中…</p>
+                    <p v-else-if="error || eventsError" role="alert" class="mt-3 text-sm text-red-700">一部の予定を取得できませんでした。
+                        <button type="button" class="underline" @click="state.load(); emit('reload-events')">再読み込み</button></p>
+                    <p v-else-if="!agendaEvents.length" class="mt-3 text-sm text-gray-500">この日の予定はありません。</p>
+                    <ul v-if="agendaEvents.length" class="mt-2 divide-y">
+                        <li v-for="{ event, time, type, key, displayOff } in agendaEvents" :key="key"
+                            class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                            <span class="min-w-10 text-xs text-gray-600">{{ time }}</span>
+                            <span class="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700">{{ type }}</span>
+                            <button type="button" class="min-w-0 flex-1 break-words rounded px-2 py-1 text-left text-blue-800 hover:bg-blue-50 focus-visible:bg-blue-50"
+                                @click="clicked(event)">{{ event._personal_item?.title ?? event.title }} <span aria-hidden="true">›</span></button>
+                            <label class="flex shrink-0 items-center gap-1.5 text-xs text-gray-700">
+                                <input type="checkbox" :checked="!isHidden(selectedDate, event) && !displayOff" :disabled="Boolean(displayOff)"
+                                    :aria-label="`${event._personal_item?.title ?? event.title}を月間に表示`"
+                                    @change="setMonthDisplay(event, $event.target.checked)" />{{ displayOff || '月間に表示' }}
+                            </label>
+                        </li>
+                    </ul>
+                    <section v-if="personalEnabled" aria-labelledby="calendar-memo-heading" class="mt-4 border-t border-gray-200 pt-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <h4 id="calendar-memo-heading" class="font-semibold text-gray-900">予定メモ</h4>
+                            <button ref="memoAddButton" type="button" :disabled="Boolean(memoDraft)"
+                                class="rounded border px-2.5 py-1 text-sm text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+                                @click="openMemo()">＋メモを追加</button>
+                        </div>
+                        <ul v-if="agendaMemos.length" class="mt-2 divide-y divide-gray-100">
+                            <li v-for="event in agendaMemos" :key="eventKey(event)" class="py-2 text-sm">
+                                <p v-if="event._personal_item.note && !event._personal_item.note.startsWith(event._personal_item.title)"
+                                    class="break-words font-medium">{{ event._personal_item.title }}</p>
+                                <p class="whitespace-pre-wrap break-words">{{ event._personal_item.note || event._personal_item.title }}</p>
+                                <div class="mt-1 flex flex-wrap items-center gap-3 text-xs">
+                                    <button type="button" :disabled="Boolean(memoDraft)" class="text-blue-700 underline disabled:opacity-50"
+                                        @click="openMemo(event._personal_item)">編集</button>
+                                    <label class="flex items-center gap-1.5 text-gray-700">
+                                        <input type="checkbox" :checked="!isHidden(selectedDate, event)"
+                                            :aria-label="`${event._personal_item.title}のメモを月間に表示`"
+                                            @change="setMonthDisplay(event, $event.target.checked)" />月間に目印を表示
+                                    </label>
+                                </div>
+                            </li>
+                        </ul>
+                    </section>
+                </div>
+                <PersonalCalendarItemModal v-if="memoDraft" ref="memoEditor" inline-memo
+                    type="memo" :date="selectedDate" :item="memoDraft.item" @close="closeMemo" @saved="saveMemo" />
+            </div>
         </dialog>
         </Teleport>
 
@@ -189,7 +269,7 @@ function clicked(event) {
             class="max-h-[min(780px,72vh)] overflow-auto overscroll-contain rounded-lg border-y border-gray-200 focus-visible:outline-blue-600"
             @scroll.passive="onScroll">
             <MonthView :year="year" :month="month" :week-starts="weeks" :week-height="YEAR_WEEK_HEIGHT"
-                :events-by-date="monthGrid" :selected-date="selectedDate" :selectable-range="personalEnabled"
+                :events-by-date="monthGrid" :memo-dates="memoDates" :selected-date="selectedDate" :selectable-range="personalEnabled"
                 expanded @date-click="showDay" @show-day="showDay"
                 @range-select="state.create($event.start, $event.end)" @event-click="clicked" />
         </div>

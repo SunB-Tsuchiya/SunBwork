@@ -12,6 +12,7 @@ const props = defineProps({
     weekStarts: { type: Array, default: null },
     weekHeight: { type: Number, default: null },
     eventsByDate: { type: Map, default: null },
+    memoDates: { type: Set, default: null },
     selectedDate: { type: String, default: '' },
     year:         { type: Number, required: true },
     month:        { type: Number, required: true },  // 1-12
@@ -200,7 +201,13 @@ function fmtResTime(isoStr) {
                 @keydown="dateKey(day,$event)"
                 @click="clickDate(day,$event)">
                 <div v-if="weekStarts" class="mb-1 min-h-8 text-right" :class="annualDateColor(day, di)">
-                    <div class="text-xs font-medium">{{ Number(day.slice(5, 7)) }}/{{ Number(day.slice(-2)) }}</div>
+                    <div class="flex items-center justify-end gap-1">
+                        <button v-if="memoDates?.has(day)" type="button"
+                            class="mr-auto rounded bg-amber-100 px-0.5 text-[10px] font-medium leading-4 text-amber-900 hover:bg-amber-200"
+                            :aria-label="`${day}の予定メモを表示`"
+                            @pointerdown.stop @click.stop="$emit('show-day', day, $event.currentTarget)">メモ</button>
+                        <span class="text-xs font-medium">{{ Number(day.slice(5, 7)) }}/{{ Number(day.slice(-2)) }}</span>
+                    </div>
                     <div v-if="annualHoliday(day)" class="truncate text-[10px] leading-4" :title="annualHoliday(day)">{{ annualHoliday(day) }}</div>
                 </div>
                 <div v-else-if="day" class="mb-1 inline-flex h-6 w-6 items-center justify-center text-xs font-medium"

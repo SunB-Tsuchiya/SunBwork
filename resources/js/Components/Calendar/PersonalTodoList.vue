@@ -9,7 +9,7 @@ const {todoOpen,showCompleted,page,data,loading,error,busy,notice}=toRefs(props.
 <section class="rounded border border-gray-200 bg-white p-2">
     <button type="button" class="flex w-full items-center justify-between gap-1 text-left text-xs font-semibold text-gray-800" :aria-expanded="todoOpen" @click="todoOpen=!todoOpen"><span>TODO・締切（{{ data.todo_total }}）</span><span aria-hidden="true">{{ todoOpen?'−':'＋' }}</span></button>
     <div v-show="todoOpen" class="mt-3">
-        <div class="flex items-center justify-between gap-1 text-xs"><label class="flex items-center gap-1"><input v-model="showCompleted" type="checkbox" />完了も表示</label><button type="button" :disabled="busy" class="text-blue-700 underline disabled:opacity-50" @click="state.createTodo">追加</button></div>
+        <div class="flex items-center justify-between gap-1 text-xs"><label class="flex items-center gap-1"><input v-model="showCompleted" type="checkbox" />完了したTODO・締切も表示</label><button type="button" :disabled="busy" class="text-blue-700 underline disabled:opacity-50" @click="state.createTodo">追加</button></div>
         <p class="mt-2 text-[11px] text-gray-500">{{ data.settings?.sidebar_view==='all' ? 'すべての未完了を表示。' : '今日やる・期限が近い項目を表示。期限未定は専用ページで確認できます。' }}</p><p v-if="data.todo_total>data.todos.length" class="mt-1 text-[11px] text-gray-500">全{{data.todo_total}}件中{{data.todos.length}}件</p>
         <p v-if="notice" role="status" class="mt-2 break-words text-xs text-blue-800">{{notice}}</p>
         <p v-if="loading" class="mt-2 text-xs text-gray-500">読み込み中…</p>

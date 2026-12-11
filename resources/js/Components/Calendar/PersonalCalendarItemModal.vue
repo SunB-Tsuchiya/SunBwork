@@ -4,10 +4,13 @@ import { personalTodoDeleteQuestion } from '@/utils/personalTodoRecurrence';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { route } from 'ziggy-js';
 import { personalItemTypes, personalItemColors } from '@/utils/personalMonthCalendar';
-const props = defineProps({ item: { type: Object, default: null }, date: { type: String, default: '' }, endDate: { type: String, default: '' }, type: { type: String, default: 'event' } });
+const props = defineProps({ item: { type: Object, default: null }, date: { type: String, default: '' }, endDate: { type: String, default: '' }, type: { type: String, default: 'event' }, inlineMemo: { type: Boolean, default: false } });
 const emit = defineEmits(['close','saved']);
 const form = reactive({ item_type: props.item?.item_type || props.type, title: props.item?.title || '', note: props.item?.note || '', start_date: props.item?.start_date || props.date,
     end_date: props.item?.end_date || props.endDate, start_time: props.item?.start_time || '', end_time: props.item?.end_time || '', all_day: props.item?.all_day ?? true, color_key: props.item?.color_key || 'indigo' });
+const memoText = ref(props.item?.note || props.item?.title || '');
+const initialMemoText = memoText.value;
+const memoTitle = (text) => Array.from(text.trim().split(/\r?\n/, 1)[0]).slice(0, 255).join('');
 const initial = JSON.stringify(form);
 const token = globalThis.crypto.randomUUID();
 let submittedPayload = null;
@@ -23,12 +26,28 @@ function changeType() {
     }
 }
 function changeAllDay() { if (form.all_day) {form.start_time='';form.end_time='';} }
-function close() { if (busy.value) return; if (JSON.stringify(form) !== initial && !confirm('入力を破棄して閉じますか？')) return; emit('close'); }
+function canClose() {
+    if (busy.value) return false;
+    const dirty = props.inlineMemo ? memoText.value !== initialMemoText : JSON.stringify(form) !== initial;
+    return !dirty || confirm('入力を破棄して閉じますか？');
+}
+function close() { if (canClose()) emit('close'); }
+defineExpose({ canClose });
 const headers = () => ({ 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content'), Accept: 'application/json' });
 async function save() {
     if (busy.value) return;
     error.value=''; errors.value={};
     const payload={...form, start_date:form.start_date||null,end_date:form.end_date||null,start_time:form.start_time||null,end_time:form.end_time||null,note:form.note||null};
+    if (props.inlineMemo) {
+        const text = memoText.value.trim();
+        if (!text) {
+            error.value = '予定メモを入力してください。';
+            return;
+        }
+        const title = props.item?.note && props.item.title !== memoTitle(initialMemoText)
+            ? props.item.title : memoTitle(text);
+        Object.assign(payload, { title, note: text });
+    }
     // After an uncertain create, keep the original key and payload until the result is resolved.
     if (!props.item && submittedPayload && JSON.stringify(payload)!==submittedPayload) {error.value='前回の保存結果が不明です。入力を控え、閉じて登録済みか確認してください。';return;}
     busy.value=true;
@@ -63,12 +82,43 @@ function keydown(e) {
     if(!els.length){e.preventDefault();dialog.value?.focus();return;}
     if(!dialog.value.contains(document.activeElement)||(e.shiftKey&&document.activeElement===els[0])||(!e.shiftKey&&document.activeElement===els.at(-1))){e.preventDefault();(e.shiftKey?els.at(-1):els[0]).focus();}
 }
-onMounted(async()=>{previousFocus=document.activeElement;overflow=document.body.style.overflow;document.body.style.overflow='hidden';document.addEventListener('keydown',keydown);await nextTick();dialog.value?.querySelector('input')?.focus();});
-onUnmounted(()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',keydown);previousFocus?.focus?.();});
+onMounted(async()=>{
+    if (props.inlineMemo) {
+        await nextTick();
+        dialog.value?.querySelector('textarea')?.focus();
+        return;
+    }
+    previousFocus=document.activeElement;overflow=document.body.style.overflow;document.body.style.overflow='hidden';document.addEventListener('keydown',keydown);await nextTick();dialog.value?.querySelector('input')?.focus();});
+onUnmounted(()=>{if (props.inlineMemo) return;document.body.style.overflow=overflow;document.removeEventListener('keydown',keydown);previousFocus?.focus?.();});
 </script>
 <template>
-<Teleport to="body"><div class="fixed inset-0 z-[2300] flex items-center justify-center bg-black/50 px-4">
-    <section ref="dialog" role="dialog" aria-modal="true" aria-labelledby="personal-item-heading" tabindex="-1" class="max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl bg-white p-5 shadow-xl">
+<Teleport to="body" :disabled="inlineMemo">
+<div :class="inlineMemo ? 'min-w-0' : 'fixed inset-0 z-[2300] flex items-center justify-center bg-black/50 px-4'">
+    <section ref="dialog" :role="inlineMemo ? undefined : 'dialog'" :aria-modal="inlineMemo ? undefined : true"
+        :aria-labelledby="inlineMemo ? 'personal-memo-heading' : 'personal-item-heading'" tabindex="-1"
+        :class="inlineMemo ? 'rounded-lg border border-blue-100 bg-blue-50/50 p-3' : 'max-h-[90vh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-xl bg-white p-5 shadow-xl'">
+        <template v-if="inlineMemo">
+            <h4 id="personal-memo-heading" class="font-semibold">{{ item ? '予定メモを編集' : '予定メモを追加' }}</h4>
+            <form class="mt-2" @submit.prevent="save">
+                <fieldset :disabled="busy" class="space-y-2">
+                    <label class="block text-sm">
+                        <span class="sr-only">予定メモの内容</span>
+                        <textarea v-model="memoText" required maxlength="2000" rows="5"
+                            class="w-full rounded border border-gray-300 bg-white p-2" />
+                    </label>
+                    <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
+                    <ul v-if="Object.keys(errors).length" class="text-sm text-red-700">
+                        <li v-for="(messages, key) in errors" :key="key">{{ Array.isArray(messages) ? messages[0] : messages }}</li>
+                    </ul>
+                    <div class="flex flex-wrap items-center justify-end gap-3 text-sm">
+                        <button v-if="item" type="button" class="mr-auto text-red-700 underline" @click="remove">削除</button>
+                        <button type="button" class="text-gray-600 underline" @click="close">キャンセル</button>
+                        <button type="submit" class="rounded bg-blue-600 px-3 py-1.5 text-white disabled:opacity-50">{{ busy ? '保存中…' : '保存' }}</button>
+                    </div>
+                </fieldset>
+            </form>
+        </template>
+        <template v-else>
         <div class="flex items-center justify-between gap-3"><h3 id="personal-item-heading" class="font-semibold">{{ item ? '個人予定・メモ・TODOを編集' : '個人予定・メモ・TODOを追加' }}</h3><div class="flex flex-wrap gap-3"><button v-if="item && item.item_type !== 'memo' && !isMemo" type="button" :disabled="busy" class="rounded border border-blue-300 px-3 py-2 text-sm text-blue-700 disabled:opacity-50" @click="toggleComplete">{{ item.completed ? '未完了に戻す' : '完了にする' }}</button><button v-if="item" type="button" :disabled="busy" class="rounded bg-red-600 px-3 py-2 text-sm text-white disabled:opacity-50" @click="remove">削除</button><button type="button" :disabled="busy" class="text-sm text-gray-600 underline" @click="close">閉じる</button></div></div>
         <p class="my-3 text-xs text-gray-500">本人だけの予定・メモです。作業時間や日報には計上されません。</p>
         <p v-if="error" role="alert" class="mb-3 text-sm text-red-700">{{ error }}</p>
@@ -84,6 +134,7 @@ onUnmounted(()=>{document.body.style.overflow=overflow;document.removeEventListe
             <ul v-if="Object.keys(errors).length" role="alert" class="text-sm text-red-700"><li v-for="(messages,key) in errors" :key="key">{{ Array.isArray(messages) ? messages[0] : messages }}</li></ul>
             <div class="flex justify-end gap-3"><button type="button" class="text-sm text-gray-600 underline" @click="close">キャンセル</button><button type="submit" class="rounded bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50">{{ busy ? '保存中…' : '保存' }}</button></div>
         </fieldset></form>
+        </template>
     </section>
 </div></Teleport>
 </template>

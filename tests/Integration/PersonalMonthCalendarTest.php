@@ -31,6 +31,33 @@ class PersonalMonthCalendarTest extends UnifiedMyJobCreateTest
         try{$svc->create($this->actor(),1,array_replace($data,['title'=>'違う内容']));self::fail();}catch(HttpException $e){self::assertSame(409,$e->getStatusCode());}
         self::assertStringNotContainsString('request_',json_encode($first['item']));self::assertSame(0,DB::table('personal_work_entries')->count());self::assertSame(1,DB::table('events')->count());
     }
+    public function test_month_completed_todos_are_independent_of_sidebar_and_other_types(): void
+    {
+        $calendar = $this->svc();
+        $actor = $this->actor();
+        $other = $this->actor(['id' => 2]);
+        $active = $calendar->create($actor, null, $this->itemData())['item'];
+        $completed = [];
+        foreach (['todo', 'deadline', 'event'] as $type) {
+            $item = $calendar->create($actor, null, $this->itemData(['item_type' => $type]))['item'];
+            $calendar->mutate($actor, null, $item['id'], ['version' => $item['version'], 'completed' => true], 'complete');
+            $completed[$type] = $item['id'];
+        }
+        $anotherTodo = $calendar->create($other, null, $this->itemData(['item_type' => 'todo']))['item'];
+        $calendar->mutate($other, null, $anotherTodo['id'], ['version' => $anotherTodo['version'], 'completed' => true], 'complete');
+
+        $month = $calendar->index($actor, null, $this->range(['sidebar' => true, 'month_completed_todos' => true]));
+        self::assertSame([$active['id'], $completed['todo']], array_column($month['items'], 'id'));
+        self::assertSame([], $month['todos']);
+
+        $sidebar = $calendar->index($actor, null, $this->range(['sidebar' => true, 'show_completed' => true, 'month_completed_todos' => false]));
+        self::assertSame([$active['id']], array_column($sidebar['items'], 'id'));
+        self::assertEqualsCanonicalizing([$completed['todo'], $completed['deadline']], array_column($sidebar['todos'], 'id'));
+
+        $legacy = $calendar->index($actor, null, $this->range(['show_completed' => true]));
+        self::assertSame([$active['id'], ...array_values($completed)], array_column($legacy['items'], 'id'));
+    }
+
     public function test_general_accounts_can_manage_only_their_own_calendar_items(): void
     {
         DB::table('users')->insert(['id' => 3, 'company_id' => 2, 'department_id' => 3]);

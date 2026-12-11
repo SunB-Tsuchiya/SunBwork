@@ -78,10 +78,19 @@ class PersonalMonthCalendar
     }
     public function index(User $user,?int $context,array $input): array {
         $this->authorize($user,$context);
-        $d=Validator::make($input,['start'=>['required','date_format:Y-m-d'],'end'=>['required','date_format:Y-m-d','after_or_equal:start'],'todo_page'=>['sometimes','integer','min:1','max:10000'],'sidebar'=>['sometimes','boolean'],'show_completed'=>['sometimes','boolean']])->validate();
+        $d=Validator::make($input,['start'=>['required','date_format:Y-m-d'],'end'=>['required','date_format:Y-m-d','after_or_equal:start'],'todo_page'=>['sometimes','integer','min:1','max:10000'],'sidebar'=>['sometimes','boolean'],'show_completed'=>['sometimes','boolean'],'month_completed_todos'=>['sometimes','boolean']])->validate();
         abort_if(Carbon::parse($d['start'])->diffInDays(Carbon::parse($d['end']))>62,422,'表示範囲は63日以内にしてください。');
         $query=fn()=> $this->owned($user)->when(!($d['show_completed']??false),fn($q)=>$q->whereNull('completed_at'));
-        $month=$query()->whereNotNull('start_date')->where('start_date','<=',$d['end'])->where(fn($q)=>$q->where('end_date','>=',$d['start'])->orWhere(fn($q)=>$q->whereNull('end_date')->where('start_date','>=',$d['start'])))->orderBy('start_date')->orderBy('id')->limit(501)->get();
+        $monthQuery = $query();
+        if (array_key_exists('month_completed_todos', $d)) {
+            $monthQuery = $this->owned($user)->where(function (Builder $items) use ($d) {
+                $items->whereNull('completed_at');
+                if ($d['month_completed_todos']) {
+                    $items->orWhere('item_type', 'todo');
+                }
+            });
+        }
+        $month=$monthQuery->whereNotNull('start_date')->where('start_date','<=',$d['end'])->where(fn($q)=>$q->where('end_date','>=',$d['start'])->orWhere(fn($q)=>$q->whereNull('end_date')->where('start_date','>=',$d['start'])))->orderBy('start_date')->orderBy('id')->limit(501)->get();
         $todos=$query()->whereIn('item_type',['todo','deadline'])->orderByRaw('start_date IS NULL')->orderBy('start_date')->orderByRaw("COALESCE(start_time, '23:59:59')")->orderBy('id')->paginate(30,['*'],'todo_page',$d['todo_page']??1);
         if($input['sidebar']??false){$sidebar=app(PersonalTodoWorkspace::class)->sidebar($user,$context,$d['show_completed']??false);}
         return ['items'=>$month->take(500)->map(fn($i)=>$this->row($i))->values()->all(),'truncated'=>$month->count()>500,

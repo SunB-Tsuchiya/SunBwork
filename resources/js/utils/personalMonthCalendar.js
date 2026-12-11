@@ -12,7 +12,7 @@ export function personalMonthEvents(items, start, end) {
         const last = (item.end_date || item.start_date) < end ? (item.end_date || item.start_date) : end;
         for (let day = first; day <= last;) {
             const color = personalItemColors[item.color_key] || personalItemColors.indigo;
-            result.push({ id: `personal-item-${item.id}-${day}`, title: `${item.completed ? '✓ ' : ''}${item.overdue ? '期限超過 ' : ''}${item.item_type === 'memo' ? '【メモ】' : item.item_type === 'todo' ? '□ ' : item.item_type === 'deadline' ? '【締切】' : ''}${item.title}`,
+            result.push({ id: `personal-item-${item.id}-${day}`, title: `${item.completed ? '✓ ' : item.item_type === 'todo' ? '□ ' : ''}${item.overdue ? '期限超過 ' : ''}${item.item_type === 'memo' ? '【メモ】' : item.item_type === 'todo' ? 'TODO ' : item.item_type === 'deadline' ? '【締切】' : ''}${item.title}`,
                 starts_at: `${day}T${day === item.start_date && item.start_time ? item.start_time : '00:00'}:00`,
                 ends_at: `${day}T23:59:59`, is_own: true, _custom_color: color.hex, _custom_text_color: color.text,
                 all_day: item.all_day, completed: item.completed, _personal_item: item });

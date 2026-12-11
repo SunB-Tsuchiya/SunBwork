@@ -7,6 +7,16 @@ use Illuminate\Database\Seeder;
 
 class ChangelogSeeder extends Seeder
 {
+    public function seedPersonalCalendarDisplay(): void
+    {
+        Changelog::updateOrCreate(['version' => 'personal-calendar-display-1'], [
+            'title' => 'Userカレンダーの予定・TODO表示と予定メモを改善',
+            'released_at' => '2026-12-11',
+            'summary' => '月間で予定・TODO・ジョブを切り替え、その日の予定メモを編集できます。',
+            'body' => '<section class="cl-feature"><h3>User月間カレンダー</h3><ul><li>「表示」から予定・TODO・ジョブを個別に切り替え、完了したTODOを表示できます。</li><li>日付を選ぶと、その日の予定メモを追加・編集できます。</li></ul></section>',
+        ]);
+    }
+
     public function seedPrepressPdfUpload(): void
     {
         Changelog::updateOrCreate(['version' => 'prepress-pdf-upload-1'], [
@@ -167,6 +177,7 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        $this->seedPersonalCalendarDisplay();
         $this->seedPrepressPdfUpload();
         if (!getenv('CHANGELOG_ONLY') || getenv('CHANGELOG_ONLY') === 'transport-expense-carryover-1') {
             (new TransportCarryoverChangelogSeeder())->run();
