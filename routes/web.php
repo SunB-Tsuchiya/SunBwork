@@ -196,6 +196,8 @@ require __DIR__ . '/chat.php';
 require __DIR__ . '/nsystem.php';
 // サンエー印刷専用ルート（SunA。CLAUDE.md「SunA 配置ルール」参照）
 require __DIR__ . '/suna.php';
+// 在籍ボード外部公開ルート（EXTBOARD。社内ログイン外・メール認証。設計: z_instructions/EXTBOARD_PLAN1.md）
+require __DIR__ . '/external_board.php';
 
 
 

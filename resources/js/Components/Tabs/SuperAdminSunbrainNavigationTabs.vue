@@ -39,6 +39,7 @@ const entries = computed(() => [
     { key: 'ai', group: 'settings', label: 'AI設定', route: 'superadmin.ai.index', matches: ['superadmin.ai.'] },
     { key: 'scripts', group: 'settings', label: 'スクリプト管理', route: 'superadmin.scripts.index', matches: ['superadmin.scripts.'] },
     { key: 'demo_pages', group: 'settings', label: 'デモページ管理', route: 'superadmin.demo_pages.index', matches: ['superadmin.demo_pages.'] },
+    { key: 'external_board', group: 'settings', label: '在籍ボード外部公開', route: 'superadmin.external_board.index', matches: ['superadmin.external_board.'] },
     { key: 'debug', group: 'settings', label: 'APIデバッグページ', route: 'debug.api', matches: ['debug.api'] },
 ].filter((entry) => entry.visible !== false)
     .map((entry) => ({ ...entry, href: tryRoute(entry.route) }))
