@@ -12,7 +12,7 @@ const props = defineProps({
     weekStarts: { type: Array, default: null },
     weekHeight: { type: Number, default: null },
     eventsByDate: { type: Map, default: null },
-    memoDates: { type: Set, default: null },
+    memosByDate: { type: Map, default: null },
     selectedDate: { type: String, default: '' },
     year:         { type: Number, required: true },
     month:        { type: Number, required: true },  // 1-12
@@ -202,10 +202,23 @@ function fmtResTime(isoStr) {
                 @click="clickDate(day,$event)">
                 <div v-if="weekStarts" class="mb-1 min-h-8 text-right" :class="annualDateColor(day, di)">
                     <div class="flex items-center justify-end gap-1">
-                        <button v-if="memoDates?.has(day)" type="button"
-                            class="mr-auto rounded bg-amber-100 px-0.5 text-[10px] font-medium leading-4 text-amber-900 hover:bg-amber-200"
-                            :aria-label="`${day}の予定メモを表示`"
-                            @pointerdown.stop @click.stop="$emit('show-day', day, $event.currentTarget)">メモ</button>
+                        <TooltipRoot v-if="memosByDate?.has(day)" ignore-non-keyboard-focus>
+                            <TooltipTrigger type="button"
+                                class="mr-auto rounded bg-amber-100 px-0.5 text-[10px] font-medium leading-4 text-amber-900 hover:bg-amber-200 focus-visible:outline-blue-600"
+                                :aria-label="`${day}の予定メモを表示`"
+                                @pointerdown.stop @click.stop="$emit('show-day', day, $event.currentTarget)">メモ</TooltipTrigger>
+                            <TooltipPortal>
+                                <TooltipContent side="top" :side-offset="6" :collision-padding="8" hide-when-detached
+                                    class="z-50 max-h-[min(50dvh,18rem)] max-w-[min(24rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain rounded border border-gray-200 bg-white px-3 py-2 text-xs text-gray-900 shadow-lg">
+                                    <ul class="divide-y divide-gray-200">
+                                        <li v-for="memo in memosByDate.get(day)" :key="memo.id" class="py-1.5 first:pt-0 last:pb-0">
+                                            <p v-if="memo.note && !memo.note.startsWith(memo.title)" class="break-words font-semibold">{{ memo.title }}</p>
+                                            <p class="whitespace-pre-wrap break-words">{{ memo.note || memo.title }}</p>
+                                        </li>
+                                    </ul>
+                                </TooltipContent>
+                            </TooltipPortal>
+                        </TooltipRoot>
                         <span class="text-xs font-medium">{{ Number(day.slice(5, 7)) }}/{{ Number(day.slice(-2)) }}</span>
                     </div>
                     <div v-if="annualHoliday(day)" class="truncate text-[10px] leading-4" :title="annualHoliday(day)">{{ annualHoliday(day) }}</div>

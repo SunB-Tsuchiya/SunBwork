@@ -71,9 +71,18 @@ const allMonthEvents = computed(() => [
     ...props.events,
     ...(props.personalEnabled ? personalMonthEvents(data.value.items, range.value.start, range.value.end) : []),
 ]);
-const memoDates = computed(() => new Set(allMonthEvents.value
-    .filter(event => isMemo(event) && !isHidden(event._personal_item.start_date, event))
-    .map(event => event._personal_item.start_date)));
+const memosByDate = computed(() => {
+    const days = new Map();
+    for (const event of allMonthEvents.value) {
+        if (!isMemo(event)) continue;
+        const memo = event._personal_item;
+        if (isHidden(memo.start_date, event)) continue;
+        const items = days.get(memo.start_date) ?? [];
+        items.push(memo);
+        days.set(memo.start_date, items);
+    }
+    return days;
+});
 const monthEvents = computed(() => allMonthEvents.value.filter(event => {
     if (isMemo(event) || monthTypeOff(event)) return false;
     const item = event._personal_item;
@@ -269,7 +278,7 @@ function clicked(event) {
             class="max-h-[min(780px,72vh)] overflow-auto overscroll-contain rounded-lg border-y border-gray-200 focus-visible:outline-blue-600"
             @scroll.passive="onScroll">
             <MonthView :year="year" :month="month" :week-starts="weeks" :week-height="YEAR_WEEK_HEIGHT"
-                :events-by-date="monthGrid" :memo-dates="memoDates" :selected-date="selectedDate" :selectable-range="personalEnabled"
+                :events-by-date="monthGrid" :memos-by-date="memosByDate" :selected-date="selectedDate" :selectable-range="personalEnabled"
                 expanded @date-click="showDay" @show-day="showDay"
                 @range-select="state.create($event.start, $event.end)" @event-click="clicked" />
         </div>
