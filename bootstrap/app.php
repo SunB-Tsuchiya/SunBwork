@@ -39,6 +39,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'superadmin'     => \App\Http\Middleware\SuperadminMiddleware::class,
+            'external_board' => \App\Http\Middleware\EnsureExternalBoardSession::class,
             'admin'          => \App\Http\Middleware\AdminMiddleware::class,
             'leader'         => \App\Http\Middleware\LeaderMiddleware::class,
             'coordinator'    => \App\Http\Middleware\CoordinatorMiddleware::class,

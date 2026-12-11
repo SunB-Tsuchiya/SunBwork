@@ -103,6 +103,12 @@ const tabs = computed(() => [
         condition: typeof route === 'function' && route().has('superadmin.demo_pages.index'),
     },
     { key: 'debug', href: tryRoute('debug.api'), label: 'APIデバッグページ' },
+    {
+        key: 'external_board',
+        href: tryRoute('superadmin.external_board.index'),
+        label: '在籍ボード外部公開',
+        condition: typeof route === 'function' && route().has('superadmin.external_board.index'),
+    },
 ].filter(t => t.condition !== false && t.href));
 
 function onMobileSelect(e) {
@@ -255,6 +261,13 @@ function onMobileSelect(e) {
             </Link>
             <Link
                 :href="route('debug.api')"
+            <Link
+                v-if="typeof route === 'function' && route().has('superadmin.external_board.index')"
+                :href="route('superadmin.external_board.index')"
+                :class="tab('external_board')"
+            >
+                在籍ボード外部公開
+            </Link>
                 :class="tab('debug')"
             >
                 APIデバッグページ

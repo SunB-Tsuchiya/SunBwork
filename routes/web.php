@@ -188,6 +188,8 @@ require __DIR__ . '/nsystem.php';
 require __DIR__ . '/suna.php';
 
 
+// 在籍ボード外部公開ルート（EXTBOARD。社内ログイン外・メール認証。設計: z_instructions/EXTBOARD_PLAN1.md）
+require __DIR__ . '/external_board.php';
 
 // Signed attachment route (temporary signed URLs may access this without authentication)
 // Re-apply the 'signed' middleware so Laravel's built-in signature validation runs

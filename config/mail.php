@@ -49,6 +49,21 @@ return [
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url(env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
+        // 在籍ボード外部公開の認証コード専用。zaiseki のメールボックス自身でログインして送る
+        // （ログインしたアカウントと送信元を一致させるため）。
+        // EXTERNAL_BOARD_MAIL_USERNAME / PASSWORD が未設定のときは使わず、通常の MAIL_* で送る。
+        'external_board' => [
+            'transport' => 'smtp',
+            'scheme' => env('MAIL_SCHEME'),
+            'url' => null,
+            'host' => env('EXTERNAL_BOARD_MAIL_HOST', env('MAIL_HOST', '127.0.0.1')),
+            'port' => env('EXTERNAL_BOARD_MAIL_PORT', env('MAIL_PORT', 2525)),
+            'username' => env('EXTERNAL_BOARD_MAIL_USERNAME'),
+            'password' => env('EXTERNAL_BOARD_MAIL_PASSWORD'),
+            'timeout' => null,
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url(env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+        ],
+
         'ses' => [
             'transport' => 'ses',
         ],
@@ -111,6 +126,17 @@ return [
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', 'Example'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | 在籍ボード外部公開の認証コードメールの送信元
+    |--------------------------------------------------------------------------
+    | 専用の送信設定（mailers.external_board）を使うときだけ、この送信元で送る。
+    */
+    'external_board' => [
+        'from_address' => env('EXTERNAL_BOARD_MAIL_FROM', 'zaiseki@sun-brain.co.jp'),
+        'from_name' => env('EXTERNAL_BOARD_MAIL_FROM_NAME', 'サン・ブレーン 在籍ボード'),
     ],
 
 ];

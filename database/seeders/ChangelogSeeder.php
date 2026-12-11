@@ -2353,6 +2353,22 @@ HTML,
 </ul></section>
 HTML,
             ],
+            [
+                'version' => 'external-board-1',
+                'title' => '在籍ボードの外部公開URLを追加',
+                'released_at' => '2026-12-11',
+                'summary' => '親会社（suna.co.jp）の方が、メール認証だけで在籍ボードを確認できる外部URLを用意しました。',
+                'design_files' => ['z_instructions/EXTBOARD_PLAN1.md', 'z_instructions/EXTBOARD_MANAGER1.md'],
+                'claude_notes' => 'EXTBOARD。社内ログインとは別系統（routes/external_board.php、ExternalBoard\\PresenceController）。認証はメール6桁コード（10分・5回失敗で無効・同一メール3回/10分）＋長期クッキー（既定90日・使うたびに延長）。許可は設定のドメイン一括（既定 suna.co.jp）。新規テーブル external_board_codes / external_board_sessions / external_board_settings。返す項目は id/name/department/status/comment/updated_at のみ。SuperAdmin 管理画面（各種設定>在籍ボード外部公開）で ON/OFF・ドメイン・有効日数・全端末失効・端末ごとの失効・閲覧端末一覧。既存の社内ボード・認証には変更なし。',
+                'body' => <<<'HTML'
+<section class="cl-feature"><h3>在籍ボードの外部公開URL</h3><ul>
+<li>サン・ブレーン以外の方（親会社の営業など）が、在籍ボードを確認できる専用のURLを追加しました。閲覧専用です。</li>
+<li>初回だけ、会社のメールアドレス（suna.co.jp）に届く6桁のコードで認証します。以降は同じブラウザなら認証なしで開けます。</li>
+<li>各自のコメント欄に書いた内容（連絡先など）は、そのまま外部の方にも見えます。外部に見せたくない内容は書かないようご注意ください。</li>
+<li>SuperAdmin は「各種設定」の「在籍ボード外部公開」で、URLの確認、公開の停止、許可ドメインの変更、端末の失効ができます。</li>
+</ul></section>
+HTML,
+            ],
         ];
 
         foreach ($entries as $entry) {
