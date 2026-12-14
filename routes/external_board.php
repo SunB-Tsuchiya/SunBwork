@@ -38,6 +38,8 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
     ->group(function () {
         Route::get('/', [ExternalBoardSettingsController::class, 'index'])->name('index');
         Route::put('/', [ExternalBoardSettingsController::class, 'update'])->name('update');
+        Route::post('approvals', [ExternalBoardSettingsController::class, 'approve'])->name('approvals.store');
+        Route::post('approvals/{approval}/revoke', [ExternalBoardSettingsController::class, 'revokeApproval'])->name('approvals.revoke');
         Route::post('revoke-all', [ExternalBoardSettingsController::class, 'revokeAll'])->name('revoke_all');
         Route::post('sessions/{session}/revoke', [ExternalBoardSettingsController::class, 'revokeSession'])->name('sessions.revoke');
     });

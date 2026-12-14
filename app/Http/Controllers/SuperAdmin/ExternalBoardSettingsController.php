@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\ExternalBoardApproval;
 use App\Models\ExternalBoardSession;
 use App\Models\ExternalBoardSetting;
 use App\Services\ExternalBoard\ExternalBoardAuthService;
@@ -49,6 +50,17 @@ class ExternalBoardSettingsController extends Controller
                 'revoked_before' => $setting->revoked_before?->format('Y-m-d H:i'),
             ],
             'url'      => route('external.presence.index'),
+            'approvals' => ExternalBoardApproval::orderByDesc('id')
+                ->limit(50)
+                ->get()
+                ->map(fn (ExternalBoardApproval $a) => [
+                    'id'         => $a->id,
+                    'email'      => $a->email,
+                    'created_at' => $a->created_at?->format('Y-m-d H:i'),
+                    'expires_at' => $a->expires_at->format('Y-m-d H:i'),
+                    'used_at'    => $a->used_at?->format('Y-m-d H:i'),
+                    'status'     => $a->status(),
+                ]),
             'sessions' => $sessions->values(),
             'summary'  => [
                 'active_devices' => $active->count(),
@@ -109,6 +121,31 @@ class ExternalBoardSettingsController extends Controller
         }
 
         return back()->with('success', "{$session->email} の端末を失効しました。");
+    }
+
+    /** 手動承認を登録する（コードメールが届かない人向け） */
+    public function approve(Request $request, ExternalBoardAuthService $auth): RedirectResponse
+    {
+        $data = $request->validate(['email' => ['required', 'string', 'email:rfc', 'max:255']]);
+        $email = ExternalBoardAuthService::normalizeEmail($data['email']);
+
+        if (! ExternalBoardSetting::current()->allowsEmail($email)) {
+            throw ValidationException::withMessages(['email' => '許可ドメインのメールアドレスを入力してください。']);
+        }
+
+        $approval = $auth->approve($email, $request->user()?->id);
+
+        return back()->with('success', "{$email} を登録しました。{$approval->expires_at->format('n/j H:i')} までに、公開URLでアドレスを入力すると入れます。");
+    }
+
+    /** 未使用の手動承認を取り消す */
+    public function revokeApproval(ExternalBoardApproval $approval): RedirectResponse
+    {
+        if ($approval->used_at === null && $approval->revoked_at === null) {
+            $approval->update(['revoked_at' => now()]);
+        }
+
+        return back()->with('success', "{$approval->email} の登録を取り消しました。");
     }
 
     private function statusOf(ExternalBoardSession $s, ExternalBoardSetting $setting): string

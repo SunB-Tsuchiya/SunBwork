@@ -51,10 +51,19 @@ class PresenceController extends Controller
         ]);
     }
 
-    /** メールアドレスに認証コードを送る。許可外・上限超過でも応答は同じ（列挙対策） */
+    /**
+     * メールアドレスに認証コードを送る。許可外・上限超過でも応答は同じ（列挙対策）。
+     * SuperAdmin の手動承認があるアドレスは、コードなしでそのまま入れる（1回限り）。
+     */
     public function requestCode(Request $request): JsonResponse
     {
         $data = $request->validate(['email' => ['required', 'string', 'email:rfc', 'max:255']]);
+
+        $token = $this->auth->consumeApproval($data['email'], $request->ip(), $request->userAgent());
+        if ($token !== null) {
+            return response()->json(['ok' => true, 'authenticated' => true])
+                ->withCookie($this->auth->makeCookie($token, $request));
+        }
 
         $this->auth->requestCode($data['email'], $request->ip());
 

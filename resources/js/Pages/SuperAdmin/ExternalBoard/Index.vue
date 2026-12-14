@@ -10,6 +10,7 @@ const props = defineProps({
     url: { type: String, required: true },
     sessions: { type: Array, default: () => [] },
     summary: { type: Object, default: () => ({ active_devices: 0, active_emails: 0 }) },
+    approvals: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -41,6 +42,26 @@ function revokeOne(s) {
     if (!window.confirm(`${s.email} の端末を失効します。よろしいですか？`)) return;
     router.post(route('superadmin.external_board.sessions.revoke', { session: s.id }), {}, { preserveScroll: true });
 }
+
+// 手動承認（コードメールが届かない人向け）
+const approvalForm = useForm({ email: '' });
+function addApproval() {
+    approvalForm.post(route('superadmin.external_board.approvals.store'), {
+        preserveScroll: true,
+        onSuccess: () => approvalForm.reset(),
+    });
+}
+function revokeApproval(a) {
+    if (!window.confirm(`${a.email} の登録を取り消します。よろしいですか？`)) return;
+    router.post(route('superadmin.external_board.approvals.revoke', { approval: a.id }), {}, { preserveScroll: true });
+}
+
+const APPROVAL_STATUS = {
+    pending: { text: '未使用', cls: 'bg-blue-100 text-blue-700' },
+    used: { text: '使用済み', cls: 'bg-green-100 text-green-700' },
+    expired: { text: '期限切れ', cls: 'bg-gray-100 text-gray-500' },
+    revoked: { text: '取り消し', cls: 'bg-red-100 text-red-600' },
+};
 
 // URL コピー
 const copied = ref(false);
@@ -100,6 +121,67 @@ const STATUS = {
                 <p class="mt-3 text-xs text-gray-500">
                     ※ 在籍ボードの「コメント欄」の内容がそのまま外部に見えます。外部に見せたくない情報は書かないよう、社内に周知してください。
                 </p>
+            </div>
+
+            <!-- 手動承認 -->
+            <div class="rounded bg-white p-6 shadow">
+                <h3 class="text-base font-semibold text-gray-800">メールが届かない人の登録</h3>
+                <p class="mt-1 text-sm text-gray-600">
+                    登録した人は、公開URLでメールアドレスを入力するだけで入れます（コード不要）。
+                    使えるのは登録から24時間以内の1回だけです。一度入ったブラウザは記憶されます。
+                </p>
+                <form class="mt-3 flex flex-wrap items-center gap-2" @submit.prevent="addApproval">
+                    <input
+                        v-model="approvalForm.email"
+                        type="email"
+                        required
+                        aria-label="登録するメールアドレス"
+                        class="w-full max-w-sm rounded border border-gray-300 px-3 py-2 text-sm focus:border-yellow-500 focus:outline-none focus:ring-1 focus:ring-yellow-500"
+                    />
+                    <button
+                        type="submit"
+                        :disabled="approvalForm.processing"
+                        class="whitespace-nowrap rounded bg-yellow-600 px-4 py-2 text-sm font-medium text-white hover:bg-yellow-700 disabled:opacity-50"
+                    >登録する</button>
+                </form>
+                <p class="mt-1 text-xs text-gray-500">例：taro@suna.co.jp（許可ドメインのアドレスのみ）</p>
+                <p v-if="approvalForm.errors.email" class="mt-1 text-sm text-red-600">{{ approvalForm.errors.email }}</p>
+
+                <div v-if="approvals.length" class="mt-4 overflow-x-auto">
+                    <table class="min-w-full divide-y divide-gray-200 text-sm">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">メールアドレス</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">登録日時</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">期限</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">使用日時</th>
+                                <th class="px-3 py-2 text-center text-xs font-medium text-gray-500">状態</th>
+                                <th class="px-3 py-2"></th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <tr v-for="a in approvals" :key="a.id" class="hover:bg-gray-50">
+                                <td class="px-3 py-2 font-medium text-gray-900">{{ a.email }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ a.created_at }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ a.expires_at }}</td>
+                                <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ a.used_at ?? '—' }}</td>
+                                <td class="px-3 py-2 text-center">
+                                    <span :class="['inline-block rounded-full px-2 py-0.5 text-xs font-semibold', APPROVAL_STATUS[a.status]?.cls]">
+                                        {{ APPROVAL_STATUS[a.status]?.text ?? a.status }}
+                                    </span>
+                                </td>
+                                <td class="whitespace-nowrap px-3 py-2 text-right">
+                                    <button
+                                        v-if="a.status === 'pending'"
+                                        type="button"
+                                        class="text-xs text-red-600 underline hover:text-red-800"
+                                        @click="revokeApproval(a)"
+                                    >取り消し</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
             <!-- 設定 -->

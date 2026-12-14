@@ -75,6 +75,11 @@ async function sendCode() {
             errorMessage.value = describeFailure(r, '送信に失敗しました。時間をおいて再度お試しください。');
             return;
         }
+        // 管理者が登録済みのアドレスは、コードなしでそのまま入れる
+        if (r.data?.authenticated) {
+            router.visit(route('external.presence.index'), { replace: true });
+            return;
+        }
         step.value = 'code';
         codeInput.value = '';
         infoMessage.value = '入力したメールアドレス宛に認証コードを送信しました。';
