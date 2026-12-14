@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Mail\ExternalBoardCodeMail;
 use App\Models\Company;
+use App\Models\ExternalBoardApproval;
 use App\Models\ExternalBoardSession;
 use App\Models\ExternalBoardSetting;
 use App\Models\User;
@@ -280,6 +281,53 @@ class ExternalBoardTest extends TestCase
 
         $this->actingAs($admin)->post(route('superadmin.external_board.revoke_all'))->assertSessionHas('success');
         $this->assertNotNull(ExternalBoardSetting::current()->revoked_before);
+    }
+
+    public function test_approved_email_enters_without_a_code_only_once(): void
+    {
+        Mail::fake();
+        $this->sunbrain();
+        $this->actingAs($this->superAdmin())
+            ->post(route('superadmin.external_board.approvals.store'), ['email' => 'Hanako@suna.co.jp'])
+            ->assertSessionHas('success');
+        $this->app['auth']->forgetGuards();
+
+        $this->postJson(route('external.presence.code'), ['email' => 'hanako@suna.co.jp'])
+            ->assertOk()->assertJson(['authenticated' => true])->assertCookie(self::COOKIE);
+        Mail::assertNothingSent();
+        $this->assertSame(1, ExternalBoardSession::where('email', 'hanako@suna.co.jp')->count());
+
+        // 2回目は通常のコード送信になる
+        $this->postJson(route('external.presence.code'), ['email' => 'hanako@suna.co.jp'])
+            ->assertOk()->assertExactJson(['ok' => true]);
+        Mail::assertSent(ExternalBoardCodeMail::class, 1);
+    }
+
+    public function test_expired_or_revoked_approval_does_not_let_in(): void
+    {
+        Mail::fake();
+        $auth = app(ExternalBoardAuthService::class);
+
+        $auth->approve('a@suna.co.jp', null);
+        $this->travel(25)->hours();
+        $this->assertNull($auth->consumeApproval('a@suna.co.jp', null, null));
+        $this->travelBack();
+
+        $auth->approve('b@suna.co.jp', null);
+        $auth->revokeAll();
+        $this->assertNull($auth->consumeApproval('b@suna.co.jp', null, null));
+    }
+
+    public function test_approval_rejects_disallowed_domain_and_non_superadmin(): void
+    {
+        $this->actingAs($this->superAdmin())
+            ->post(route('superadmin.external_board.approvals.store'), ['email' => 'x@example.com'])
+            ->assertSessionHasErrors('email');
+        $this->assertSame(0, ExternalBoardApproval::count());
+
+        $this->app['auth']->forgetGuards();
+        $this->post(route('superadmin.external_board.approvals.store'), ['email' => 'y@suna.co.jp']);
+        $this->assertSame(0, ExternalBoardApproval::count());
     }
 
     public function test_internal_presence_routes_are_unchanged_and_still_require_login(): void

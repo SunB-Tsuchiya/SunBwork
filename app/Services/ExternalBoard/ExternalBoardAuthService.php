@@ -3,6 +3,7 @@
 namespace App\Services\ExternalBoard;
 
 use App\Mail\ExternalBoardCodeMail;
+use App\Models\ExternalBoardApproval;
 use App\Models\ExternalBoardCode;
 use App\Models\ExternalBoardSession;
 use App\Models\ExternalBoardSetting;
@@ -106,7 +107,69 @@ class ExternalBoardAuthService
 
         $record->update(['consumed_at' => now()]);
 
-        $token = Str::random(64);
+        return $this->createSession($email, $ip, $userAgent);
+    }
+
+    /**
+     * 手動承認（コードメールが届かない人向け）を登録する。同じアドレスの未使用分は取り消して1件だけ有効にする。
+     */
+    public function approve(string $email, ?int $approvedBy): ExternalBoardApproval
+    {
+        $email = self::normalizeEmail($email);
+        $this->revokePendingApprovals($email);
+
+        return ExternalBoardApproval::create([
+            'email'       => $email,
+            'approved_by' => $approvedBy,
+            'expires_at'  => now()->addHours(ExternalBoardApproval::VALID_HOURS),
+        ]);
+    }
+
+    /**
+     * 有効な手動承認があれば使い切って記憶端末セッションを作り、平文トークンを返す。なければ null。
+     */
+    public function consumeApproval(string $email, ?string $ip, ?string $userAgent): ?string
+    {
+        $email   = self::normalizeEmail($email);
+        $setting = ExternalBoardSetting::current();
+
+        if (! $setting->is_enabled || ! $setting->allowsEmail($email)) {
+            return null;
+        }
+
+        $approval = ExternalBoardApproval::where('email', $email)
+            ->whereNull('used_at')
+            ->whereNull('revoked_at')
+            ->where('expires_at', '>', now())
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $approval) {
+            return null;
+        }
+
+        // 同時アクセスでも1回しか使えないよう、未使用の行だけを更新する
+        $claimed = ExternalBoardApproval::whereKey($approval->id)
+            ->whereNull('used_at')
+            ->whereNull('revoked_at')
+            ->update(['used_at' => now(), 'used_ip' => $ip]);
+
+        return $claimed === 1 ? $this->createSession($email, $ip, $userAgent) : null;
+    }
+
+    /** 未使用の手動承認を取り消す（アドレス省略時は全件） */
+    private function revokePendingApprovals(?string $email = null): void
+    {
+        ExternalBoardApproval::whereNull('used_at')
+            ->whereNull('revoked_at')
+            ->when($email, fn ($q) => $q->where('email', $email))
+            ->update(['revoked_at' => now()]);
+    }
+
+    private function createSession(string $email, ?string $ip, ?string $userAgent): string
+    {
+        $setting = ExternalBoardSetting::current();
+        $token   = Str::random(64);
         ExternalBoardSession::create([
             'email'        => $email,
             'token_hash'   => ExternalBoardSession::hashToken($token),
@@ -163,6 +226,7 @@ class ExternalBoardAuthService
     public function revokeAll(): void
     {
         ExternalBoardSetting::current()->update(['revoked_before' => now()]);
+        $this->revokePendingApprovals();
     }
 
     /**
