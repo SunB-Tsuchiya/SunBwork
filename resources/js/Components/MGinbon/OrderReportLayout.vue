@@ -92,6 +92,8 @@ onBeforeUnmount(clearPrintMode);
 <style>
 @media print {
   body.mginbon-report-printing { margin: 0 !important; background: white !important; }
+  /* 背景色（帯・見出し）を画面どおりに印刷する */
+  body.mginbon-report-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.mginbon-report-printing .no-print { display: none !important; }
   body.mginbon-report-printing .mginbon-ledger-root { min-height: 0 !important; padding: 0 !important; background: white !important; }
   body.mginbon-report-printing .mginbon-ledger-root > :not(.space-y-3) { display: none !important; }

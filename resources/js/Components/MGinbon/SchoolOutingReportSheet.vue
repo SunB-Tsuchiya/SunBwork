@@ -100,7 +100,7 @@ const timeline = stageRows.flatMap((row) => [
         <div><span>学校分類</span><b class="mt-1 block bg-white py-1 text-lg font-normal leading-6">{{ unit.school_category }}</b></div>
       </div>
       <h1 class="mt-2 bg-white px-3 py-2 text-center text-[27px] font-extrabold leading-9">{{ unit.display_name }}<span v-if="unit.exam_session">（{{ unit.exam_session }}）</span></h1>
-      <div class="mt-1.5 grid grid-cols-[3rem_1fr_5rem_5rem] items-center text-base font-medium"><span>科目</span><span class="flex gap-3 bg-white px-2 py-1"><span v-for="code in displayedSubjects" :key="code" :class="focusSubject && code !== focusSubject ? 'text-gray-300' : 'font-bold text-black'">{{ subjectNames[code] }}</span></span><span class="text-right">銀本掲載</span><span class="bg-white px-2 py-0.5 text-center text-[28px] font-bold leading-8">{{ item.publication_status || '○' }}</span></div>
+      <div class="mt-1.5 grid grid-cols-[3rem_1fr_5rem_minmax(5rem,auto)] items-center text-base font-medium"><span>科目</span><span class="flex gap-3 bg-white px-2 py-1"><span v-for="code in displayedSubjects" :key="code" :class="focusSubject && code !== focusSubject ? 'text-gray-300' : 'font-bold text-black'">{{ subjectNames[code] }}</span></span><span class="text-right">銀本掲載</span><span class="whitespace-nowrap bg-white px-2 py-0.5 text-center font-bold leading-8" :class="(item.publication_status || '○').length > 2 ? 'text-[18px]' : 'text-[28px]'">{{ item.publication_status || '○' }}</span></div>
     </section>
 
     <section class="mt-2 grid grid-cols-[8rem_10rem_minmax(0,1fr)] gap-3 text-sm font-medium">
@@ -139,7 +139,9 @@ const timeline = stageRows.flatMap((row) => [
   .outing-sheet { border: 1px solid #aaa; box-shadow: 0 2px 8px rgb(0 0 0 / 15%); }
 }
 @media print {
-  .outing-sheet { height: 296mm; min-height: 296mm; overflow: hidden; break-after: page; page-break-after: always; }
+  /* ブラウザ既定では背景色が印刷されないため、画面と同じ色（黒・灰・水色・緑の帯）で出す。子要素へ継承される */
+  .outing-sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .outing-sheet { height: 295mm; min-height: 295mm; overflow: hidden; break-after: page; page-break-after: always; }
   .outing-sheet:last-child { break-after: auto; page-break-after: auto; }
 }
 </style>

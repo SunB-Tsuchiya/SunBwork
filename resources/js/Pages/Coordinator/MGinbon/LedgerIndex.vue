@@ -114,6 +114,10 @@ watch(listRecords, (records) => {
   else singleRecordIndex.value = Math.min(singleRecordIndex.value, records.length - 1);
   recordNumber.value = records.length ? (props.units.from || 1) + singleRecordIndex.value : 0;
 });
+// 出稿表側の「前へ／次へ」で位置が動いたとき、上部のレコード番号も追従させる
+watch(singleRecordIndex, (index) => {
+  if (props.units.total) recordNumber.value = (props.units.from || 1) + index;
+});
 watch(() => props.units.from, () => {
   singleRecordIndex.value = 0;
   recordNumber.value = props.units.from || 0;
@@ -131,14 +135,23 @@ function goToRecord(number) {
   const total = props.units.total || 0;
   if (!total) return;
   const target = Math.min(Math.max(Number(number) || 1, 1), total);
-  const page = Math.ceil(target / Number(form.per_page || 25));
-  setDisplayMode('single');
+  const perPage = form.per_page === 'all' ? 0 : Number(form.per_page || 25);
+  const page = perPage ? Math.ceil(target / perPage) : 1;
+  const indexInPage = perPage ? (target - 1) % perPage : target - 1;
+  // 1件表示への切替は LIST のときだけ（出稿表などは自分の表示モードを持つ）
+  if (form.view === 'list') setDisplayMode('single');
+  // 目的のレコードが今のページにあれば、再取得せずに位置だけ動かす（出稿表の「前へ／次へ」とも連動する）
+  if (page === (props.units.current_page || 1)) {
+    singleRecordIndex.value = indexInPage;
+    recordNumber.value = target;
+    return;
+  }
   router.get(route('coordinator.mginbon.index'), { ...form, page }, {
     preserveState: true,
     preserveScroll: true,
     replace: true,
     onSuccess: () => {
-      singleRecordIndex.value = (target - 1) % Number(form.per_page || 25);
+      singleRecordIndex.value = indexInPage;
       recordNumber.value = target;
     },
   });
@@ -270,6 +283,23 @@ function handleWindowScroll() {
   else if (currentY > lastScrollY + 6 && currentY > 110) toolbarVisible.value = false;
   lastScrollY = currentY;
 }
+// 読み込み・表示切替が重いときに無反応に見えないよう、グルグル表示を出す
+const pageLoading = ref(false);
+const loadingLabel = ref('読み込み中…');
+const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+async function switchDisplayMode(mode) {
+  if (mode === displayMode.value) return;
+  loadingLabel.value = '表示を切り替え中…';
+  pageLoading.value = true;
+  await nextPaint(); // スピナーを描画してから重い再描画を始める
+  setDisplayMode(mode);
+  await nextTick();
+  await nextPaint();
+  pageLoading.value = false;
+}
+const removeStartListener = router.on('start', () => { loadingLabel.value = '読み込み中…'; pageLoading.value = true; });
+const removeFinishListener = router.on('finish', async () => { await nextTick(); await nextPaint(); pageLoading.value = false; });
+onBeforeUnmount(() => { removeStartListener(); removeFinishListener(); });
 onMounted(() => {
   const savedDisplayMode = window.localStorage.getItem(displayModeStorageKey);
   if (displayModes.includes(savedDisplayMode)) displayMode.value = savedDisplayMode;
@@ -314,7 +344,7 @@ const displayedRange = computed(() => props.units.total ? `${props.units.from}�
 const search = () => router.get(route('coordinator.mginbon.index'), { ...form }, { preserveState: true, preserveScroll: true, replace: true });
 function setView(view) { form.view = view; search(); }
 function resetFilters() {
-  Object.assign(form, { search: '', media: '', subject: '', status: 'all', per_page: 25, find: '' });
+  Object.assign(form, { search: '', media: '', subject: '', status: 'all', per_page: 'all', find: '' });
   findRequests.value = [emptyFindRequest()];
   activeFindIndex.value = 0;
   findMode.value = false;
@@ -349,6 +379,12 @@ function cellSaved(item, subject, payload) {
   <Head :title="project.is_test ? `${pageTitle}（テスト版）` : pageTitle" />
   <div class="min-h-screen w-full bg-gray-100 mginbon-ledger-root p-2 print:bg-white print:p-0 sm:p-3">
     <ToastUnified />
+    <div v-if="pageLoading" class="no-print fixed inset-0 z-[100] flex items-center justify-center bg-white/60" role="status" aria-live="polite">
+      <div class="flex items-center gap-3 rounded border border-gray-400 bg-white px-5 py-3 text-sm shadow">
+        <svg class="h-5 w-5 animate-spin text-gray-700" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        {{ loadingLabel }}
+      </div>
+    </div>
     <div class="space-y-3">
       <section class="no-print sticky top-0 z-50 -mx-2 -mt-2 border-b border-gray-500 bg-white shadow-sm transition-transform duration-200 sm:-mx-3 sm:-mt-3" :class="toolbarVisible ? 'translate-y-0' : '-translate-y-full'">
         <div class="overflow-x-auto">
@@ -403,9 +439,9 @@ function cellSaved(item, subject, payload) {
               </template>
               <label v-if="form.view !== 'preparation' && !findMode" class="flex items-center gap-1">レイアウト:<select v-model="form.view" :disabled="!ledgerEditable || !preparation.media_imported" class="h-6 w-52 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="list">LIST</option><option value="intake">入稿チェック</option><option value="text_proof">文字校正</option><option value="composition_outsource">組版外注</option><option value="composition_initial_order">組版外注_初校 御中</option><option value="school_outing_problem">出稿表</option><option value="order_form">作図＆文字発注フォーム</option><option value="text_order">C&amp;C文字発注</option><option value="drawing_order">大連若葉作図発注書</option><option value="scan_order">原本スキャン発注書</option></select></label>
               <span v-if="form.view === 'list'" class="flex items-center gap-1">表示方法の切り替え:
-                <button type="button" title="1レコード表示" aria-label="1レコード表示" class="border border-gray-400 px-2 py-0.5" :class="displayMode === 'single' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="setDisplayMode('single')">▤</button>
-                <button type="button" title="全レコード表示" aria-label="全レコード表示" class="border border-gray-400 px-2 py-0.5" :class="displayMode === 'list' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="setDisplayMode('list')">▦</button>
-                <button type="button" title="表形式" aria-label="表形式" class="border border-gray-400 px-2 py-0.5" :class="displayMode === 'table' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="setDisplayMode('table')">▦</button>
+                <button type="button" title="1レコード表示" aria-label="1レコード表示" class="flex items-center gap-1 border border-gray-400 px-2 py-0.5" :class="displayMode === 'single' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="switchDisplayMode('single')"><svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/><path d="M4.5 5.5h7M4.5 8h7M4.5 10.5h5"/></svg>1件</button>
+                <button type="button" title="全レコード表示" aria-label="全レコード表示" class="flex items-center gap-1 border border-gray-400 px-2 py-0.5" :class="displayMode === 'list' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="switchDisplayMode('list')"><svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="2" width="12" height="4"/><rect x="2" y="7" width="12" height="3"/><rect x="2" y="11.5" width="12" height="2.5"/></svg>一覧</button>
+                <button type="button" title="表形式" aria-label="表形式" class="flex items-center gap-1 border border-gray-400 px-2 py-0.5" :class="displayMode === 'table' ? 'bg-gray-600 text-white' : 'bg-white hover:bg-gray-100'" @click="switchDisplayMode('table')"><svg viewBox="0 0 16 16" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2" y="2" width="12" height="12"/><path d="M2 6.5h12M2 10h12M6.5 2v12M10.5 2v12"/></svg>表</button>
               </span>
               <span v-if="form.view === 'list' && displayMode === 'single'" class="flex items-center gap-1">
                 <button type="button" title="前のレコード" class="border border-gray-400 bg-white px-2 disabled:text-gray-300" :disabled="singleRecordIndex === 0" @click="moveSingleRecord(-1)">‹</button>
@@ -419,7 +455,7 @@ function cellSaved(item, subject, payload) {
               <select v-model="form.media" class="h-6 w-36 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="">媒体: すべて</option><option v-for="m in uniqueMediaOptions" :key="m" :value="m">{{ m }}</option></select>
               <select v-model="form.subject" class="h-6 w-32 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="">教科: すべて</option><option v-for="s in subjects" :key="s.code" :value="s.code">{{ s.name }}</option></select>
               <select v-model="form.status" class="h-6 w-32 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="all">状態: すべて</option><option value="draft">下書き</option><option value="review_required">要確認</option></select>
-              <select v-model.number="form.per_page" class="h-6 w-28 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option :value="25">25レコード／頁</option><option :value="50">50レコード／頁</option><option :value="75">75レコード／頁</option><option :value="100">100レコード／頁</option></select>
+              <select v-model.number="form.per_page" class="h-6 w-28 border-gray-400 py-0 pl-2 pr-7 text-xs" @change="search"><option value="all">全件表示</option><option :value="25">25レコード／頁</option><option :value="50">50レコード／頁</option><option :value="75">75レコード／頁</option><option :value="100">100レコード／頁</option></select>
               <button class="h-6 border border-gray-500 bg-white px-4 hover:bg-gray-100">絞り込む</button>
               <label v-if="!project.is_test" class="ml-auto flex items-center gap-1 text-white">連携案件:<select v-model="projectLinkForm.project_job_id" :disabled="projectLinkLocked" class="h-6 w-72 border-gray-400 py-0 pl-2 pr-7 text-xs text-gray-800"><option v-if="!project.project_job_id" value="">未接続</option><option v-for="job in projectJobs" :key="job.id" :value="job.id">{{ job.jobcode ? `${job.jobcode} / ` : '' }}{{ job.title }}</option></select></label>
               <button v-if="!project.is_test" type="button" :disabled="projectLinkLocked" class="h-6 border border-gray-600 bg-gray-700 px-3 text-white disabled:opacity-40" @click="saveProjectLink">保存</button>
@@ -528,7 +564,7 @@ function cellSaved(item, subject, payload) {
       <TextProofLayout v-else-if="showLedgerResults && units.data.length && form.view === 'text_proof'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="ledgerEditable" />
       <CompositionOutsourceLayout v-else-if="showLedgerResults && units.data.length && form.view === 'composition_outsource'" :project="project" :units="sortedMediaUnits" />
       <CompositionInitialOrderLayout v-else-if="showLedgerResults && units.data.length && form.view === 'composition_initial_order'" :project="project" :units="sortedMediaUnits" />
-      <SchoolOutingReportLayout v-else-if="showLedgerResults && units.data.length && form.view === 'school_outing_problem'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="ledgerEditable" />
+      <SchoolOutingReportLayout v-else-if="showLedgerResults && units.data.length && form.view === 'school_outing_problem'" :project="project" :units="sortedMediaUnits" :actor-options="actorOptions" :project-linked="ledgerEditable" v-model:current-index="singleRecordIndex" />
       <OrderReportLayout v-else-if="showLedgerResults && units.data.length && reportViews.includes(form.view)" :type="form.view" :project="project" :units="sortedMediaUnits" :summary-totals="summary.intake_totals" />
       <div v-else-if="showLedgerResults && form.view !== 'preparation'" class="rounded bg-white p-8 text-center text-sm text-gray-500 shadow">条件に一致する学校はありません。</div>
       <nav v-if="showLedgerResults && form.view !== 'preparation' && units.links.length > 3" class="no-print flex flex-wrap justify-center gap-1"><template v-for="link in units.links" :key="`${link.label}-${link.url}`"><Link v-if="link.url" :href="link.url" preserve-scroll class="rounded border px-3 py-1.5 text-sm" :class="link.active ? 'border-green-600 bg-green-600 text-white' : 'bg-white'">{{ paginationLabel(link.label) }}</Link><span v-else class="rounded border bg-gray-50 px-3 py-1.5 text-sm text-gray-400">{{ paginationLabel(link.label) }}</span></template></nav>

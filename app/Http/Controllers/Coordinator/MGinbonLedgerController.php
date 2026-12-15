@@ -32,7 +32,7 @@ class MGinbonLedgerController extends Controller
             'subject' => ['nullable', Rule::in(['', ...self::SUBJECT_ORDER])],
             'status' => ['nullable', Rule::in(['all', 'draft', 'review_required'])],
             'view' => ['nullable', Rule::in(['preparation', 'list', 'intake', 'text_proof', 'composition_outsource', 'composition_initial_order', 'school_outing_problem', 'order_form', 'text_order', 'drawing_order', 'scan_order'])],
-            'per_page' => ['nullable', Rule::in([10, 25, 50, 75, 100])],
+            'per_page' => ['nullable', Rule::in([10, 25, 50, 75, 100, 'all'])],
             'find' => ['nullable', 'string', 'max:20000'],
         ]);
 
@@ -57,7 +57,8 @@ class MGinbonLedgerController extends Controller
             'subject' => (string) ($validated['subject'] ?? ''),
             'status' => (string) ($validated['status'] ?? 'all'),
             'view' => $requestedView !== '' ? $requestedView : ($hasMedia ? 'list' : 'preparation'),
-            'per_page' => max(25, (int) ($validated['per_page'] ?? 25)),
+            // FileMaker 同様、既定は検索結果の全件表示。件数を指定したときだけ頁分割する
+            'per_page' => (($validated['per_page'] ?? 'all') === 'all') ? 'all' : max(25, (int) $validated['per_page']),
             'find' => (string) ($validated['find'] ?? ''),
         ];
         if ($project->is_test && $filters['view'] === 'preparation') $filters['view'] = 'list';
@@ -83,7 +84,7 @@ class MGinbonLedgerController extends Controller
 
         /** @var LengthAwarePaginator $units */
         $units = $this->orderLedgerItems($recordsQuery)
-            ->paginate($filters['per_page'])
+            ->paginate($filters['per_page'] === 'all' ? 100000 : $filters['per_page'])
             ->withQueryString();
 
         $pageItems = $this->hydrateItems($units->getCollection());
