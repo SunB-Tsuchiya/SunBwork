@@ -12,7 +12,7 @@ export function usePresenceRefresh(refresh) {
     };
     const visible = () => { if (document.visibilityState !== 'hidden') update(); };
     onMounted(() => {
-        timer = window.setInterval(update, 30000);
+        timer = window.setInterval(update, 60000);
         window.addEventListener('focus', update);
         document.addEventListener('visibilitychange', visible);
     });

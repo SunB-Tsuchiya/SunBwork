@@ -82,7 +82,7 @@ const hours   = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
 const minutes = ['00', '15', '30', '45'];
 
 // ── 下書き自動保存 ──────────────────────────────────────────────
-// セッション切れ等で強制リロード（bootstrap.js の reloadForStaleSession）が
+// セッション切れ等で強制リロード（ログイン切れ案内の「再読み込み」）が
 // 発生しても入力内容を失わないよう、localStorage に定期的に退避する。
 const DRAFT_KEY_PREFIX = 'sb_diary_draft:create:';
 const draftKey = () => DRAFT_KEY_PREFIX + (form.date || 'nodate');

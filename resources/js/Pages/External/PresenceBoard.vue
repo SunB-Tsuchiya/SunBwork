@@ -196,7 +196,7 @@ function formatTime(dt) {
 onMounted(() => {
     if (!props.authenticated) return;
     fetchBoard();
-    pollTimer = setInterval(fetchBoard, 30000);
+    pollTimer = setInterval(fetchBoard, 60000);
 });
 onUnmounted(() => {
     clearInterval(pollTimer);
@@ -290,7 +290,7 @@ onUnmounted(() => {
                 <header class="flex items-start justify-between gap-3 border-b border-blue-100 bg-blue-50 px-4 py-3">
                     <div>
                         <h1 class="text-base font-semibold text-gray-900">在籍ボード（サン・ブレーン）</h1>
-                        <p class="mt-0.5 text-xs text-gray-500">閲覧専用 / 30秒ごとに自動更新</p>
+                        <p class="mt-0.5 text-xs text-gray-500">閲覧専用 / 60秒ごとに自動更新</p>
                     </div>
                     <button type="button" class="shrink-0 text-xs text-gray-500 underline" @click="forgetDevice">この端末の記憶を解除</button>
                 </header>

@@ -242,7 +242,7 @@ function onWorktypeChange() {
 }
 
 // ── 下書き自動保存 ──────────────────────────────────────────────
-// セッション切れ等で強制リロード（bootstrap.js の reloadForStaleSession）が
+// セッション切れ等で強制リロード（ログイン切れ案内の「再読み込み」）が
 // 発生しても編集中の内容を失わないよう、localStorage に定期的に退避する。
 const draftKey = () => `sb_diary_draft:edit:${props.diary.id}`;
 

@@ -30,12 +30,6 @@ Route::get('/user', function (Request $request) {
 // Note: SPA-first endpoints use session-auth via the `web` middleware so that
 // browser first-party cookies (laravel_session/XSRF-TOKEN) authenticate SPA XHRs.
 
-use App\Models\Client;
-// クライアント一覧API（id, nameのみ返す）
-Route::get('/clients', function () {
-    return Client::select('id', 'name')->get();
-});
-
 Route::middleware(['web', 'auth:sanctum'])->group(function () {
     Route::get('/chat-rooms', [\App\Http\Controllers\Chat\ChatController::class, 'indexRooms']);
     Route::post('/chat-rooms', [\App\Http\Controllers\Chat\ChatController::class, 'storeRoom']);

@@ -1,5 +1,6 @@
 import '../css/app.css';
 import './bootstrap';
+import { showStaleSessionNotice } from './lib/staleSession';
 
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
@@ -8,13 +9,6 @@ import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-}
-
-function reloadForStaleSession() {
-    if (window.__sbwStaleSessionReloading) return;
-
-    window.__sbwStaleSessionReloading = true;
-    window.location.reload();
 }
 
 // ビルド更新前から開いていた画面は、削除済みの分割ファイルを参照することがある。
@@ -126,7 +120,7 @@ router.on('invalid', (event) => {
 
     if (status === 419 || status === 401) {
         event.preventDefault();
-        reloadForStaleSession();
+        showStaleSessionNotice(status, true);
         return;
     }
 

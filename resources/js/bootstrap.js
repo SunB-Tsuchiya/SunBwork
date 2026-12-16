@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { showStaleSessionNotice } from './lib/staleSession';
 
 axios.defaults.baseURL = (window.location?.origin || '') + (import.meta.env.VITE_APP_BASE_PATH || '');
 axios.defaults.withCredentials = true; // これも必須
@@ -9,16 +10,6 @@ window.axios.defaults.withCredentials = true;
 window.axios.defaults.headers.common['X-CSRF-TOKEN'] =
     document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
 
-function reloadForStaleSession() {
-    if (window.__sbwStaleSessionReloading) return;
-
-    window.__sbwStaleSessionReloading = true;
-    // 日報など下書き自動保存に対応した画面では、リロード前に保存の猶予を与える。
-    // window.alert はブロッキングのため、ユーザーが状況を把握してから再読み込みできる。
-    window.alert('セッションの有効期限が切れたため、ページを再読み込みします。\n入力中の内容は自動保存されている場合、再度開いたときに復元できます。');
-    window.location.reload();
-}
-
 // リクエストごとに最新の CSRF トークンを取得（Inertia のナビゲーション後にトークンが更新されても対応）
 window.axios.interceptors.request.use((config) => {
     const token = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
@@ -26,15 +17,15 @@ window.axios.interceptors.request.use((config) => {
     return config;
 });
 
-// 長時間放置・スリープ復帰後にセッション/CSRF が古くなった場合は、現在ページを
-// フルリロードして最新の cookie と meta[name="csrf-token"] を取り直す。
+// 長時間放置・スリープ復帰後などにセッション/CSRF が古くなった場合は、案内を表示する。
+// 再読み込みは利用者が選ぶ（入力中の画面を勝手に破棄しない）。
 window.axios.interceptors.response.use(
     (response) => response,
     (error) => {
         const status = error?.response?.status;
 
         if (status === 419 || status === 401) {
-            reloadForStaleSession();
+            showStaleSessionNotice(status);
         }
 
         return Promise.reject(error);

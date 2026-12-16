@@ -517,10 +517,6 @@ async function saveMeta(field) {
         );
         if (idx >= 0) localTickets.value[idx][field] = val;
     } catch (e) {
-        if (e?.response?.status === 419) {
-            window.location.reload();
-            return;
-        }
         if (prev !== undefined && detail.value?.id === ticketId) {
             localMeta.value[field] = prev;
         }
@@ -560,10 +556,6 @@ async function saveStageCheckField(stage, field) {
         );
         syncStageCheckToTicket(stage);
     } catch (e) {
-        if (e?.response?.status === 419) {
-            window.location.reload();
-            return;
-        }
         localStageChecks.value[stage][field] = prev;
     }
 }
@@ -582,10 +574,6 @@ async function saveStageUser(stage, userId) {
         );
         syncStageCheckToTicket(stage);
     } catch (e) {
-        if (e?.response?.status === 419) {
-            window.location.reload();
-            return;
-        }
         localStageChecks.value[stage].user_id = prev;
     }
 }

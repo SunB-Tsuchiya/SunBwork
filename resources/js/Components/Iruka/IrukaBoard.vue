@@ -231,7 +231,7 @@ const absentUsers  = computed(() => filteredUsers.value.filter(u =>  ABSENT_SLUG
 
 onMounted(async () => {
     await Promise.all([fetchPresence(), fetchStatuses()]);
-    pollTimer = setInterval(fetchPresence, 30000);
+    pollTimer = setInterval(fetchPresence, 60000);
     window.addEventListener('iruka:refresh', fetchPresence);
 });
 

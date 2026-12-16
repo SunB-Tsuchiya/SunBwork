@@ -38,7 +38,7 @@
                                 <span class="mt-0.5 text-lg">📋</span>
                                 <div>
                                     <p class="font-semibold text-blue-800">イルカボードとは</p>
-                                    <p class="mt-1 text-blue-700">チームメンバーの在席状況をリアルタイムで確認できる機能です。30秒ごとに自動更新されます。</p>
+                                    <p class="mt-1 text-blue-700">チームメンバーの在席状況をリアルタイムで確認できる機能です。60秒ごとに自動更新されます。</p>
                                 </div>
                             </div>
 

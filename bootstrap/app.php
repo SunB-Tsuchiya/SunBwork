@@ -21,11 +21,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         $middleware->trimStrings(except: ['scratchpad_text']);
 
-        // Ensure API routes can authenticate first-party SPA requests using
-        // Sanctum's stateful session cookies.
-        $middleware->api(append: [
-            \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
-        ]);
+        // ⚠️ api グループに EnsureFrontendRequestsAreStateful を追加しないこと。
+        // routes/api.php のルートは web ミドルウェアを指定しているため、セッション処理が二重になり、
+        // 保存されないセッションIDが Cookie に返ってログアウトする（2026-12-17 日報の添付で発生）。
 
         $middleware->web(append: [
             HandleAppearance::class,
