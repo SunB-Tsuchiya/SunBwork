@@ -1,4 +1,4 @@
-import workerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { route } from 'ziggy-js';
 
 const pdfImages = new WeakMap();
@@ -77,7 +77,8 @@ async function renderFirstPage(file) {
         stage = 'read-file';
         const data = await file.arrayBuffer();
         stage = 'load-module';
-        const pdfjs = await import('pdfjs-dist');
+        // Keep the library and worker on the same legacy build for browsers missing newer JS APIs.
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
         stage = 'open-pdf';
