@@ -52,7 +52,7 @@ export function reportPrepressPdfFailure(file, stage, error, status = null) {
         // Still show the reference when the browser cannot send the diagnostic.
     }
 
-    return `（問い合わせ番号 ${id}）`;
+    return `（問い合わせ番号 ${id}）\nこの番号を担当者に送ってください。`;
 }
 
 export async function preparePrepressUpload(file) {
