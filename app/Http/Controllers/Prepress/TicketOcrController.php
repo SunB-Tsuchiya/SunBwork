@@ -7,7 +7,11 @@ use App\Http\Controllers\Prepress\Concerns\AuthorizesPrepress;
 use App\Models\Client;
 use App\Services\OcrSpaceService;
 use App\Services\PrepressImageService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 
 class TicketOcrController extends Controller
 {
@@ -28,6 +32,12 @@ class TicketOcrController extends Controller
      */
     public function analyze(Request $request)
     {
+        if ($request->has('pdf_diagnostic')) {
+            $this->authorizePrepress($request->user(), allowOperationalRoles: true);
+
+            return $this->recordPdfDiagnostic($request);
+        }
+
         $this->authorizePrepress($request->user());
 
         $request->validate([
@@ -79,6 +89,46 @@ class TicketOcrController extends Controller
             'tmp_image_path'   => $storagePath,
             'original_filename' => $imageMeta['original_filename'] ?? $file->getClientOriginalName(),
         ]);
+    }
+
+    private function recordPdfDiagnostic(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'pdf_diagnostic' => ['required', 'array:id,stage,reason,status,promise_with_resolvers,map_get_or_insert'],
+            'pdf_diagnostic.id' => ['required', 'regex:/\APDF-[0-9a-f]{12}\z/'],
+            'pdf_diagnostic.stage' => ['required', Rule::in([
+                'file-size', 'read-file', 'load-module', 'open-pdf', 'first-page',
+                'render', 'encode', 'package', 'ocr-request', 'attachment-request',
+            ])],
+            'pdf_diagnostic.reason' => ['required', Rule::in([
+                'http-error', 'promise-with-resolvers', 'map-get-or-insert', 'worker', 'memory',
+                'password', 'invalid-pdf', 'file-unreadable', 'encoding', 'syntax', 'network', 'type-error', 'unknown',
+            ])],
+            'pdf_diagnostic.status' => ['nullable', 'integer', 'between:100,599'],
+            'pdf_diagnostic.promise_with_resolvers' => ['required', 'boolean'],
+            'pdf_diagnostic.map_get_or_insert' => ['required', 'boolean'],
+        ])['pdf_diagnostic'];
+
+        $agent = substr((string) $request->userAgent(), 0, 512);
+        $platform = match (true) {
+            str_contains($agent, 'iPhone'), str_contains($agent, 'iPad') => 'iOS',
+            str_contains($agent, 'Macintosh') => 'macOS',
+            str_contains($agent, 'Windows') => 'Windows',
+            str_contains($agent, 'Android') => 'Android',
+            default => 'other',
+        };
+        preg_match('~\b(Edg|CriOS|FxiOS)/([0-9]{1,3}(?:\.[0-9]{1,6}){0,3})~', $agent, $browser)
+            || preg_match('~\b(Chrome|Firefox|Version)/([0-9]{1,3}(?:\.[0-9]{1,6}){0,3})~', $agent, $browser);
+
+        $recorded = RateLimiter::attempt('prepress-pdf-diagnostic:'.$request->user()->getAuthIdentifier(), 30, function () use ($data, $platform, $browser) {
+            Log::warning('Prepress PDF diagnostic', $data + [
+                'platform' => $platform,
+                'browser' => ($browser[1] ?? '') === 'Version' ? 'Safari' : ($browser[1] ?? 'other'),
+                'browser_version' => $browser[2] ?? null,
+            ]);
+        }, 60);
+
+        return response()->json(null, $recorded ? 204 : 429);
     }
 
     /**

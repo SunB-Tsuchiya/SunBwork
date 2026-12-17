@@ -1,5 +1,5 @@
 <script setup>
-import { PrepressPdfError, preparePrepressUpload } from '@/composables/preparePrepressUpload';
+import { PrepressPdfError, preparePrepressUpload, reportPrepressPdfFailure } from '@/composables/preparePrepressUpload';
 import AppLayout from '@/layouts/AppLayout.vue';
 import OcrModal from '@/Components/Prepress/OcrModal.vue';
 import { router, usePage } from '@inertiajs/vue3';
@@ -667,6 +667,7 @@ async function savePendingImage() {
     uploadError.value    = '';
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const selectedFile = pendingFile.value;
+    let status = null;
     try {
         const image = await preparePrepressUpload(selectedFile);
         if (selectedFile !== pendingFile.value) return;
@@ -682,8 +683,10 @@ async function savePendingImage() {
             },
             body: fd,
         });
+        status = res.status;
         if (res.ok) {
             const data = await res.json();
+            if (data?.ok !== true) throw new SyntaxError('Unexpected attachment response');
             const tidx = localTickets.value.findIndex(t => t.id === detail.value.id);
             if (tidx >= 0) {
                 localTickets.value[tidx].image_path        = data.image_url ? data.image_url.replace('/storage/', '') : detail.value.image_path;
@@ -699,10 +702,13 @@ async function savePendingImage() {
             cancelPendingFile();
         } else {
             const error = await res.json().catch(() => null);
-            uploadError.value = error?.errors?.image?.[0] ?? '保存に失敗しました。もう一度お試しください。';
+            const reference = reportPrepressPdfFailure(selectedFile, 'attachment-request', null, status);
+            uploadError.value = (error?.errors?.image?.[0] ?? '保存に失敗しました。もう一度お試しください。') + reference;
         }
     } catch (error) {
-        uploadError.value = error instanceof PrepressPdfError ? error.message : '通信エラーが発生しました。';
+        uploadError.value = error instanceof PrepressPdfError
+            ? error.message
+            : '通信エラーが発生しました。' + reportPrepressPdfFailure(selectedFile, 'attachment-request', error, status);
     } finally {
         uploadingImage.value = false;
     }
@@ -753,18 +759,24 @@ async function triggerOcrFromBoard(file) {
     isOcrLoading.value = true;
     showOcrModal.value = false;
     const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+    let status = null;
     try {
         const fd = new FormData();
         fd.append('image', await preparePrepressUpload(file));
         const res = await axios.post(route('prepress.ocr.analyze'), fd, {
             headers: { 'X-CSRF-TOKEN': csrf, 'Content-Type': 'multipart/form-data' },
         });
+        status = res.status;
+        if (!res.data || typeof res.data !== 'object' || !('tmp_image_path' in res.data)) {
+            throw new SyntaxError('Unexpected OCR response');
+        }
         ocrResult.value    = res.data;
         showOcrModal.value = true;
     } catch (error) {
         alert(error instanceof PrepressPdfError
             ? error.message
-            : 'OCR解析に失敗しました。ファイルを確認して再試行してください。');
+            : 'OCR解析に失敗しました。ファイルを確認して再試行してください。'
+                + reportPrepressPdfFailure(file, 'ocr-request', error, error.response?.status ?? status));
     } finally {
         isOcrLoading.value = false;
     }
