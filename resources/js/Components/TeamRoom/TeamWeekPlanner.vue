@@ -52,7 +52,10 @@
                         :class="item.depth === 0 ? 'border-gray-200 mt-2 first:mt-0' : 'border-indigo-100'"
                         :style="{ marginLeft: Math.min(item.depth, 4) * 14 + 'px' }"
                     >
-                        <div class="px-3 py-2">
+                        <div v-if="item.removed" class="px-3 py-2 text-xs text-gray-400">
+                            <span v-if="item.depth > 0">↳ </span>この投稿は削除されました
+                        </div>
+                        <div v-else class="px-3 py-2">
                             <div class="mb-1 flex items-center justify-between gap-1">
                                 <span class="flex items-center gap-1 text-xs font-semibold" :class="roleColorClass(item.user_role)">
                                     <span v-if="item.depth > 0" class="text-gray-400">↳</span>
@@ -62,7 +65,13 @@
                                 <span class="flex-shrink-0 text-xs text-gray-400">{{ item.created_at }}</span>
                             </div>
                             <div class="whitespace-pre-wrap text-sm text-gray-800">{{ item.body }}</div>
-                            <div class="mt-1 text-right">
+                            <div class="mt-1 flex justify-end gap-3">
+                                <button
+                                    v-if="canDelete(item)"
+                                    @click="deletePost(item)"
+                                    :disabled="deletingId === item.id"
+                                    class="mr-auto text-xs text-red-500 hover:text-red-700 hover:underline disabled:opacity-40"
+                                >{{ deletingId === item.id ? '削除中...' : '削除' }}</button>
                                 <button
                                     @click="toggleReplyForm(item.id)"
                                     class="text-xs hover:underline"
@@ -126,6 +135,8 @@ import { route } from 'ziggy-js';
 const props = defineProps({
     teamId: { type: Number, required: true },
     events: { type: Array, default: () => [] },
+    authUserId: { type: Number, default: null },
+    isSuperAdmin: { type: Boolean, default: false },
 });
 
 // ─── ISO週ユーティリティ ─────────────────────────────────────────
@@ -306,8 +317,8 @@ function toggleReplyForm(id) {
     }
 }
 
-async function fetchPosts() {
-    postsLoading.value = true;
+async function fetchPosts({ silent = false } = {}) {
+    if (!silent) postsLoading.value = true;
     try {
         const res = await axios.get(route('team-rooms.week_posts.index', { team: props.teamId }), {
             params: { year: currentYear.value, week: currentWeek.value },
@@ -338,6 +349,34 @@ async function submitPost() {
     }
 }
 
+const deletingId = ref(null);
+
+function canDelete(item) {
+    return props.isSuperAdmin || item.user_id === props.authUserId;
+}
+
+async function deletePost(item) {
+    const hasReplies = flatPosts.value.some((p) => p.parent_id === item.id);
+    const message = hasReplies
+        ? 'この投稿を削除しますか？\n本文は消えますが、返信は残ります。'
+        : 'この投稿を削除しますか？';
+    if (!confirm(message)) return;
+
+    deletingId.value = item.id;
+    try {
+        await axios.delete(route('team-rooms.week_posts.destroy', { team: props.teamId, post: item.id }), {
+            headers: { 'X-CSRF-TOKEN': getCsrf() },
+        });
+        if (replyTargetId.value === item.id) toggleReplyForm(item.id);
+        await fetchPosts({ silent: true });
+    } catch (e) {
+        console.error('[TeamWeekPlanner] deletePost error', e);
+        alert('削除できませんでした。画面を再読み込みしてもう一度お試しください。');
+    } finally {
+        deletingId.value = null;
+    }
+}
+
 async function submitReply(targetItem) {
     if (!replyBody.value.trim()) return;
     replySubmitting.value = true;
@@ -362,7 +401,7 @@ async function submitReply(targetItem) {
     }
 }
 
-onMounted(fetchPosts);
+onMounted(() => fetchPosts());
 watch([currentYear, currentWeek], () => {
     replyTargetId.value = null;
     replyBody.value = '';

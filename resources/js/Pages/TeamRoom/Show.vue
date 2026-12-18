@@ -192,6 +192,7 @@ function onBoardUpdated(updatedBoard) {
                     ref="scheduleRef"
                     :team-id="team.id"
                     :auth-user-id="authUser?.id"
+                    :is-super-admin="authUser?.user_role === 'superadmin'"
                 />
             </section>
 

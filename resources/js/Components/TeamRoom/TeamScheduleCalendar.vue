@@ -16,6 +16,7 @@ import { CLERK_EVENT_COLORS, CLERK_EVENT_COLOR_KEYS, CLERK_DEFAULT_COLOR_KEY } f
 const props = defineProps({
     teamId:     { type: Number, required: true },
     authUserId: { type: Number, default: null },
+    isSuperAdmin: { type: Boolean, default: false },
 });
 
 // ────────────────── データ ──────────────────
@@ -710,6 +711,8 @@ const calendarOptions = {
             v-if="currentView === 'week-planner'"
             :team-id="teamId"
             :events="events"
+            :auth-user-id="authUserId"
+            :is-super-admin="isSuperAdmin"
         />
 
         <!-- ホバーポップアップ -->

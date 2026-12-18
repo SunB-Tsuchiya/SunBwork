@@ -6,7 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class TeamWeekPost extends Model
 {
-    protected $fillable = ['team_id', 'year', 'week', 'user_id', 'body', 'parent_id'];
+    protected $fillable = ['team_id', 'year', 'week', 'user_id', 'body', 'parent_id', 'removed_at'];
+
+    protected $casts = ['removed_at' => 'datetime'];
 
     public function user()
     {
