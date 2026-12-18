@@ -7,3 +7,8 @@ export function isStageConfirmed(cell, type = cell?.cell_type) {
     }
     return false;
 }
+
+// 「この工程なし」（スキップ）。進捗の分母から除く
+export function isStageSkipped(cell) {
+    return !!(cell && cell.skipped_at);
+}

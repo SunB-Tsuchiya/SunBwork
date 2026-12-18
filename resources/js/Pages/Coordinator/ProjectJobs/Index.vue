@@ -704,7 +704,7 @@ const displayGroups = computed(() => {
     }
 
     if (viewMode.value === 'project') {
-        const sorted = [...jobs].sort((a, b) => (a.title || a.name || '').localeCompare(b.title || b.name || '', 'ja'));
+        const sorted = [...jobs].sort((a, b) => (a.title || a.name || '').localeCompare(b.title || b.name || '', 'ja', { numeric: true }));
         return [{ key: 'all', label: '全案件', items: sorted }];
     }
 

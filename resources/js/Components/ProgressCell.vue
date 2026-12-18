@@ -320,7 +320,7 @@
             type="text"
             class="min-w-0 flex-1 rounded border border-gray-300 px-1 py-0.5 text-xs focus:border-indigo-400 focus:outline-none"
             placeholder="メモを入力..."
-            @keydown.enter.prevent="saveNote"
+            @keydown.enter.prevent="onNoteEnter"
             @keydown.escape.prevent="cancelNoteEdit"
           />
           <button type="button" class="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-200" @click="saveNote">保存</button>
@@ -340,8 +340,12 @@
     <div class="flex min-h-[52px]">
       <!-- 左70%: 担当者 + 締切/完了 -->
       <div class="flex-1 px-2 py-1 flex flex-col justify-center gap-0.5" style="min-width:0">
+        <!-- スキップ（この工程なし） -->
+        <template v-if="isStageSkipped(cell)">
+          <span class="text-sm text-gray-400">— この工程なし —</span>
+        </template>
         <!-- 完了済み / 登録済み: 担当者ロック表示 -->
-        <template v-if="cell.assignment_id || isStageConfirmed(cell, colDef.type)">
+        <template v-else-if="cell.assignment_id || isStageConfirmed(cell, colDef.type)">
           <div class="flex items-center gap-1">
             <span class="text-xs text-gray-400">🔒</span>
             <span class="text-sm font-medium text-gray-700 truncate">{{ workerAssigneeName }}</span>
@@ -388,8 +392,18 @@
 
       <!-- 右30%: ステータス・操作ボタン -->
       <div class="flex flex-col items-center justify-center gap-1 border-l border-gray-200 px-1.5 py-1" style="min-width:70px;max-width:80px">
+        <!-- スキップ中 -->
+        <template v-if="isStageSkipped(cell)">
+          <span class="rounded bg-gray-200 px-1.5 py-0.5 text-xs font-medium text-gray-600">スキップ</span>
+          <button
+            v-if="canEdit"
+            type="button"
+            class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600 hover:bg-gray-200"
+            @click="emit('cell-skip', { cellId: cell.id, rowId, colKey: colDef.key, skipped: false })"
+          >取消</button>
+        </template>
         <!-- 完了済み -->
-        <template v-if="isStageConfirmed(cell, colDef.type)">
+        <template v-else-if="isStageConfirmed(cell, colDef.type)">
           <span class="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-700">✓ 完了</span>
           <button
             v-if="cell.assignment_id && canEdit"
@@ -432,6 +446,13 @@
             @click="emit('worker-job-register', { rowId, colKey: colDef.key, userId: null, subcontractorId: null })"
           >＋ 登録</button>
           <span v-else class="text-xs text-gray-300">未設定</span>
+          <button
+            v-if="canEdit"
+            type="button"
+            class="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500 hover:bg-gray-200"
+            title="この工程を行わない（担当者なしで完了扱い・進捗の分母から除外）"
+            @click="emit('cell-skip', { cellId: cell.id, rowId, colKey: colDef.key, skipped: true })"
+          >スキップ</button>
         </template>
       </div>
     </div>
@@ -473,7 +494,7 @@
             type="text"
             class="min-w-0 flex-1 rounded border border-gray-300 px-1 py-0.5 text-xs focus:border-indigo-400 focus:outline-none"
             placeholder="メモを入力..."
-            @keydown.enter.prevent="saveNote"
+            @keydown.enter.prevent="onNoteEnter"
             @keydown.escape.prevent="cancelNoteEdit"
           />
           <button type="button" class="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-200" @click="saveNote">保存</button>
@@ -591,7 +612,7 @@
             type="text"
             class="min-w-0 flex-1 rounded border border-gray-300 px-1 py-0.5 text-xs focus:border-indigo-400 focus:outline-none"
             placeholder="メモを入力..."
-            @keydown.enter.prevent="saveNote"
+            @keydown.enter.prevent="onNoteEnter"
             @keydown.escape.prevent="cancelNoteEdit"
           />
           <button type="button" class="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-200" @click="saveNote">保存</button>
@@ -686,7 +707,7 @@
             type="text"
             class="min-w-0 flex-1 rounded border border-gray-300 px-1 py-0.5 text-xs focus:border-indigo-400 focus:outline-none"
             placeholder="メモを入力..."
-            @keydown.enter.prevent="saveNote"
+            @keydown.enter.prevent="onNoteEnter"
             @keydown.escape.prevent="cancelNoteEdit"
           />
           <button type="button" class="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-200" @click="saveNote">保存</button>
@@ -789,7 +810,7 @@
 </template>
 
 <script setup>
-import { isStageConfirmed } from '@/utils/progressStage';
+import { isStageConfirmed, isStageSkipped } from '@/utils/progressStage';
 import { computed, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 
@@ -859,7 +880,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['update', 'job-link-open', 'job-link-detail', 'complete-assignment', 'proof-request-open', 'proof-direct-complete', 'worker-complete', 'worker-job-register', 'worker-job-detail', 'schedlink-complete', 'note-save', 'proof-request-cancel', 'proof-request-extend-deadline']);
+const emit = defineEmits(['update', 'job-link-open', 'job-link-detail', 'complete-assignment', 'proof-request-open', 'proof-direct-complete', 'worker-complete', 'worker-job-register', 'worker-job-detail', 'schedlink-complete', 'note-save', 'cell-skip', 'proof-request-cancel', 'proof-request-extend-deadline']);
 
 // ── 作業時間ヘルパー ──────────────────────────────
 // value_text に "HH:MM|HH:MM" 形式で開始・終了を保存
@@ -1013,6 +1034,7 @@ const workerDeadlineColor = computed(() => {
 });
 
 const workerCellBg = computed(() => {
+  if (isStageSkipped(props.cell)) return 'bg-gray-100';
   if (isStageConfirmed(props.cell, props.colDef.type)) return 'bg-green-50';
   const d = workerDeadline.value;
   if (!d) return '';
@@ -1026,6 +1048,7 @@ const workerCellBg = computed(() => {
 });
 
 const workerCellBorder = computed(() => {
+  if (isStageSkipped(props.cell)) return 'border-left: 3px solid #9ca3af';
   if (isStageConfirmed(props.cell, props.colDef.type)) return 'border-left: 3px solid #16a34a';
   const d = workerDeadline.value;
   if (!d) return '';
@@ -1230,6 +1253,12 @@ function startNoteEdit() {
 
 function cancelNoteEdit() {
   showNoteEdit.value = false;
+}
+
+// 日本語変換の確定 Enter では保存しない（入力が消える不具合の対策）
+function onNoteEnter(e) {
+  if (e.isComposing || e.keyCode === 229) return;
+  saveNote();
 }
 
 function saveNote() {

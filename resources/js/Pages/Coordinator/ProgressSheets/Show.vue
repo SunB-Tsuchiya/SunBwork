@@ -462,6 +462,7 @@
           @worker-job-detail="onWorkerJobDetail"
           @schedlink-complete="onSchedlinkComplete"
           @note-save="onNoteSave"
+          @cell-skip="onCellSkip"
           @proof-request-cancel="onProofRequestCancel"
           @proof-request-extend-deadline="onProofRequestExtendDeadline"
         />
@@ -886,6 +887,7 @@
             @worker-job-detail="onWorkerJobDetail"
             @schedlink-complete="onSchedlinkComplete"
             @note-save="onNoteSave"
+          @cell-skip="onCellSkip"
             @proof-request-cancel="onProofRequestCancel"
             @proof-request-extend-deadline="onProofRequestExtendDeadline"
           />
@@ -896,7 +898,7 @@
 </template>
 
 <script setup>
-import { isStageConfirmed } from '@/utils/progressStage';
+import { isStageConfirmed, isStageSkipped } from '@/utils/progressStage';
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
@@ -1570,13 +1572,16 @@ const sheetCompletion = computed(() => {
   for (const c of localCells.value) {
     cellMap[`${c.row_id}_${c.col_key}`] = c;
   }
-  const dataRows = (props.rows ?? []).filter((r) => !r.parent_id || true); // 全行対象
+  // 見出し用の親行（子行を持つ行）は数えない
+  const parentIds = new Set((props.rows ?? []).filter((r) => r.parent_id).map((r) => r.parent_id));
+  const dataRows = (props.rows ?? []).filter((r) => !parentIds.has(r.id));
   let total = 0;
   let done = 0;
   for (const row of dataRows) {
     for (const col of completableCols) {
-      total++;
       const c = cellMap[`${row.id}_${col.key}`];
+      if (isStageSkipped(c)) continue; // スキップ（この工程なし）は分母から除く
+      total++;
       if (!c) continue;
       if (isStageConfirmed(c, col.type)) done++;
     }
@@ -2344,6 +2349,30 @@ async function onSchedlinkComplete({ cellId, rowId, colKey }) {
 }
 
 /** セルメモ保存 */
+/** 工程スキップ（この工程なし）の設定・解除 */
+async function onCellSkip({ rowId, colKey, skipped }) {
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+  try {
+    const res = await fetch(route('coordinator.progress_sheets.cell_skip', { sheet: props.sheet.id }), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ row_id: rowId, col_key: colKey, skipped }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const json = await res.json();
+    const idx = localCells.value.findIndex((c) => c.row_id === rowId && c.col_key === colKey);
+    if (idx >= 0) {
+      localCells.value.splice(idx, 1, { ...localCells.value[idx], skipped_at: json.skipped_at });
+    } else {
+      localCells.value.push({ id: json.cell_id, row_id: rowId, col_key: colKey, skipped_at: json.skipped_at });
+    }
+  } catch (e) {
+    console.error('[cell-skip] 例外', e);
+    showToast('スキップの設定に失敗しました。', 'error');
+  }
+}
+
 async function onNoteSave({ cellId, rowId, colKey, note }) {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 

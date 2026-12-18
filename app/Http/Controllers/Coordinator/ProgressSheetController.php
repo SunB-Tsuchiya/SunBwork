@@ -209,6 +209,7 @@ class ProgressSheetController extends Controller
                 'cell_note_user_name'          => $c->noteUser?->name,
                 'cell_note_user_role'          => $c->noteUser?->user_role,
                 'completed_at'                => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
                 'work_minutes'                => null, // events から後で上書き
                 'proof_work_minutes'          => 0,    // events から後で上書き
             ]);
@@ -758,6 +759,7 @@ class ProgressSheetController extends Controller
                 'cell_note_user_name'      => $c->noteUser?->name,
                 'cell_note_user_role'      => $c->noteUser?->user_role,
                 'completed_at'             => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
             ]);
     }
 

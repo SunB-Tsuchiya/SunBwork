@@ -61,6 +61,7 @@ class ProgressSheetController extends Controller
                 'cell_note_user_name'      => $c->noteUser?->name,
                 'cell_note_user_role'      => $c->noteUser?->user_role,
                 'completed_at'             => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
             ]);
 
         return Inertia::render('Shared/ProgressSheets/Show', [
@@ -129,6 +130,7 @@ class ProgressSheetController extends Controller
                 'cell_note_user_name'      => $c->noteUser?->name,
                 'cell_note_user_role'      => $c->noteUser?->user_role,
                 'completed_at'             => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
             ]);
 
         return Inertia::render('Shared/ProgressSheets/Print', [

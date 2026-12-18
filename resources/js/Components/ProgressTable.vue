@@ -149,6 +149,7 @@
                 @worker-job-detail="emit('worker-job-detail', $event)"
                 @schedlink-complete="emit('schedlink-complete', $event)"
                 @note-save="emit('note-save', $event)"
+                @cell-skip="emit('cell-skip', $event)"
                 @proof-request-cancel="emit('proof-request-cancel', $event)"
                 @proof-request-extend-deadline="emit('proof-request-extend-deadline', $event)"
               />
@@ -161,7 +162,7 @@
 </template>
 
 <script setup>
-import { isStageConfirmed } from '@/utils/progressStage';
+import { isStageConfirmed, isStageSkipped } from '@/utils/progressStage';
 import { computed, reactive, ref, onMounted, onUpdated } from 'vue';
 import ProgressCell from '@/Components/ProgressCell.vue';
 
@@ -182,7 +183,7 @@ const props = defineProps({
   authUserId: { type: [Number, String, null], default: null },
 });
 
-const emit = defineEmits(['cell-update', 'edit-row', 'delete-row', 'job-link-open', 'job-link-detail', 'complete-assignment', 'proof-request-open', 'proof-direct-complete', 'worker-complete', 'worker-job-register', 'worker-job-detail', 'schedlink-complete', 'note-save', 'proof-request-cancel', 'proof-request-extend-deadline']);
+const emit = defineEmits(['cell-update', 'edit-row', 'delete-row', 'job-link-open', 'job-link-detail', 'complete-assignment', 'proof-request-open', 'proof-direct-complete', 'worker-complete', 'worker-job-register', 'worker-job-detail', 'schedlink-complete', 'note-save', 'cell-skip', 'proof-request-cancel', 'proof-request-extend-deadline']);
 
 // トグルバーの高さ分だけ thead を下にオフセット
 const toggleBarRef = ref(null);
@@ -373,6 +374,9 @@ function lockedSubcontractorIdForCell(rowId, colKey, colType) {
   return null;
 }
 
+// 子行を持つ親行（見出し行）の ID 集合
+const parentRowIds = computed(() => new Set(props.rows.filter((r) => r.parent_id).map((r) => r.parent_id)));
+
 // ── 行ごとの完了率マップ ─────────────────────────────────────
 const rowCompletionMap = computed(() => {
   const completableCols = collectLeaves(props.columnConfig).filter(
@@ -381,8 +385,10 @@ const rowCompletionMap = computed(() => {
   if (completableCols.length === 0) return {};
   const map = {};
   for (const row of props.rows) {
-    const total = completableCols.length;
-    const done = completableCols.filter((l) => {
+    // スキップ（この工程なし）は分母から除く
+    const targetCols = completableCols.filter((l) => !isStageSkipped(cellMap.value[`${row.id}_${l.key}`]));
+    const total = targetCols.length;
+    const done = targetCols.filter((l) => {
       const c = cellMap.value[`${row.id}_${l.key}`];
       if (!c) return false;
       return isStageConfirmed(c, l.type);
@@ -410,11 +416,15 @@ const groupProgressMap = computed(() => {
     if (children.length === 0) continue; // リーフはスキップ
     const leaves = node.children.flatMap(c => getCompletableLeaves(c));
     if (leaves.length === 0) continue;
-    const total = leaves.length * props.rows.length;
+    // 見出し用の親行（子行を持つ行）とスキップした工程は数えない
+    const dataRows = props.rows.filter(r => !parentRowIds.value.has(r.id));
+    const total = leaves.reduce((sum, l) => {
+      return sum + dataRows.filter(row => !isStageSkipped(cellMap.value[`${row.id}_${l.key}`])).length;
+    }, 0);
     const done  = leaves.reduce((sum, l) => {
-      return sum + props.rows.filter(row => {
+      return sum + dataRows.filter(row => {
         const c = cellMap.value[`${row.id}_${l.key}`];
-        if (!c) return false;
+        if (!c || isStageSkipped(c)) return false;
         return isStageConfirmed(c, l.type);
       }).length;
     }, 0);

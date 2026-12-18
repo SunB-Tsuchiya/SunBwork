@@ -142,6 +142,45 @@ class ProgressCellController extends Controller
     }
 
     /**
+     * 工程スキップ（この工程なし）の設定・解除。セルが未作成でも upsert
+     * POST /coordinator/progress-sheets/{sheet}/cell-skip
+     */
+    public function skipByPosition(Request $request, ProgressSheet $sheet)
+    {
+        $user = $request->user();
+        $this->authorizeAccess($user, $sheet);
+
+        $validated = $request->validate([
+            'row_id'  => 'required|integer',
+            'col_key' => 'required|string',
+            'skipped' => 'required|boolean',
+        ]);
+
+        $allowedRowIds = ProgressRow::where('sheet_id', $sheet->id)->pluck('id')->toArray();
+        abort_unless(in_array((int) $validated['row_id'], $allowedRowIds), 422);
+
+        $cell = ProgressCell::firstOrNew([
+            'row_id'  => $validated['row_id'],
+            'col_key' => $validated['col_key'],
+        ]);
+
+        if ($validated['skipped']) {
+            // 担当者・ジョブが紐づいている工程はスキップできない
+            abort_if($cell->assignment_id || $cell->value_user_id || $cell->value_subcontractor_id || $cell->completed_at, 422, '担当者の登録済み・完了済みの工程はスキップできません。');
+            $cell->skipped_at = now();
+        } else {
+            $cell->skipped_at = null;
+        }
+        $cell->save();
+
+        return response()->json([
+            'success'    => true,
+            'cell_id'    => $cell->id,
+            'skipped_at' => $cell->skipped_at?->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
      * セルメモを行/列位置で保存（セルが未作成でも upsert）
      * POST /coordinator/progress-sheets/{sheet}/cell-note
      */

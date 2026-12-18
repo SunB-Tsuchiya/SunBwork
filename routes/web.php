@@ -1332,6 +1332,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::post('progress-cells/{cell}/complete', [App\Http\Controllers\Coordinator\ProgressCellController::class, 'complete'])->name('progress_cells.complete');
         Route::patch('progress-cells/{cell}/deadline', [App\Http\Controllers\Coordinator\ProgressCellController::class, 'deadline'])->name('progress_cells.deadline');
         Route::patch('progress-cells/{cell}/note', [App\Http\Controllers\Coordinator\ProgressCellController::class, 'note'])->name('progress_cells.note');
+        Route::post('progress-sheets/{sheet}/cell-skip', [App\Http\Controllers\Coordinator\ProgressCellController::class, 'skipByPosition'])->name('progress_sheets.cell_skip');
         Route::post('progress-sheets/{sheet}/cell-note', [App\Http\Controllers\Coordinator\ProgressCellController::class, 'noteByPosition'])->name('progress_sheets.cell_note');
 
         // ── V2 シート変換 ─────────────────────────────────────────

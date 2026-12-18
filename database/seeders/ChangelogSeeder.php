@@ -2823,6 +2823,23 @@ HTML,
 </ul></section>
 HTML,
             ],
+            [
+                'version' => 'progress-sheet-skip-1',
+                'title' => '進行管理表: 工程スキップ・進捗表示の修正・メモ入力の修正',
+                'released_at' => '2026-12-18',
+                'summary' => '担当者なしで工程をスキップでき、縦列の進捗が正しく数えられ、メモに日本語を入力できるようになりました。',
+                'design_files' => [],
+                'claude_notes' => 'コーディネーター平賀さんの指摘対応。①案件一覧「案件ごと」の並びを数値順（localeCompare numeric）②進行管理表の進捗集計から見出し用の親行を除外③メモ欄の Enter 保存を IME 変換中は無視④User\\ProgressSheetController::show に cell_note を追加（ユーザー画面でメモ表示）⑤progress_cells.skipped_at を追加し、worker 型セルを「この工程なし」にできる（担当者・ジョブ・完了済みのセルは不可、進捗の分母から除外）。POST coordinator/progress-sheets/{sheet}/cell-skip。',
+                'body' => <<<'HTML'
+<section class="cl-feature"><h3>進行管理表</h3><ul>
+<li>二校抜きなど、行わない工程は担当者を入れずに「スキップ」できます。スキップした工程は進捗の分母から除かれます（「取消」で戻せます）。</li>
+<li>縦列の進捗が「0/5」のように1つ多く表示される問題を直しました。</li>
+<li>メモに日本語を入力して変換を確定すると、入力が消える問題を直しました。</li>
+<li>コーディネーターが書いたメモが、ユーザーの進行管理表にも表示されます。</li>
+</ul></section>
+<section class="cl-fix"><h3>案件一覧</h3><p>「案件ごと」の並びで、日付を先頭に付けた案件名（3/6・3/14・10/1 など）が日付順に並びます。</p></section>
+HTML,
+            ],
         ];
 
         // 一部の機能だけを本番へ反映するときは、そのバージョンだけを登録できる（他の登録済みエントリを上書きしない）。

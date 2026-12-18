@@ -36,6 +36,7 @@ class ProgressSheetController extends Controller
                 'assignment.user:id,name',
                 'proofAssignment:id,title,completed,proof_completed_at,user_id,sender_id',
                 'schedule:id,name,end_date,completed_at',
+                'noteUser:id,name,user_role',
             ])
             ->get()
             ->map(fn ($c) => [
@@ -55,6 +56,10 @@ class ProgressSheetController extends Controller
                 'schedule_completed_at'       => $c->schedule?->completed_at?->format('Y-m-d H:i:s'),
                 'cell_deadline'               => $c->cell_deadline?->format('Y-m-d'),
                 'completed_at'                => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
+                'cell_note'                   => $c->cell_note,
+                'cell_note_user_name'         => $c->noteUser?->name,
+                'cell_note_user_role'         => $c->noteUser?->user_role,
                 'assignment_id'               => $c->assignment_id,
                 'assignment_title'            => $c->assignment?->title,
                 'assignment_completed'        => $c->assignment?->completed,
@@ -160,6 +165,7 @@ class ProgressSheetController extends Controller
                 'cell_note_user_name'      => $c->noteUser?->name,
                 'cell_note_user_role'      => $c->noteUser?->user_role,
                 'completed_at'             => $c->completed_at?->format('Y-m-d H:i:s'),
+                'skipped_at'                => $c->skipped_at?->format('Y-m-d H:i:s'),
             ]);
 
         return Inertia::render('Shared/ProgressSheets/Print', [

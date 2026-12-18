@@ -22,6 +22,7 @@ class ProgressCell extends Model
         'cell_note',
         'cell_note_user_id',
         'completed_at',
+        'skipped_at',
     ];
 
     protected $casts = [
@@ -29,6 +30,7 @@ class ProgressCell extends Model
         'value_bool'   => 'boolean',
         'cell_deadline' => 'date:Y-m-d',
         'completed_at'  => 'datetime',
+        'skipped_at'    => 'datetime',
     ];
 
     public function row()
