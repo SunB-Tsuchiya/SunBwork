@@ -48,6 +48,21 @@ class Event extends Model
         'cancelled_at' => 'datetime',
     ];
 
+    /**
+     * 公開範囲を指定せずに作成された予定（旧形式の登録・ジョブ連動の自動作成など）は、
+     * DB の初期値 'private' ではなく 'company' で保存する。
+     * 他人への公開は is_company_event=true のときだけ有効なので、個人の予定が勝手に見えることはない。
+     * 複製など、明示的に 'private' を指定した場合はそのまま保存する。
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Event $event) {
+            if ($event->visibility === null) {
+                $event->visibility = 'company';
+            }
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

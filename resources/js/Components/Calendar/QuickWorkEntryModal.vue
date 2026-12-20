@@ -76,6 +76,7 @@ const saving = ref(false);
 const handingOff = ref(false);
 const loading = ref(false);
 const error = ref('');
+const privateConfirmed = ref(false);
 const form = reactive({
     work_date: '', work_category: 'other', activity_type: '', plan_slot: 'hour',
     planned_start_time: '', planned_end_time: '',
@@ -221,7 +222,9 @@ watch(() => props.show, async (show) => {
     form.broad_project_id = props.entry?.broad_project_id || '';
     form.project_name_text = props.entry?.project_name_text || '';
     form.title = props.entry?.title || '';
-    form.entry_visibility = props.entry?.entry_visibility || 'department';
+    // 非公開は引き継がない。既存の記録を編集するときだけ保存済みの値を表示する（引用・続き入力は常に公開から始める）
+    form.entry_visibility = props.entry?.id ? (props.entry.entry_visibility || 'department') : 'department';
+    privateConfirmed.value = form.entry_visibility === 'private';
     form.actual_quantity = props.entry?.actual_quantity ?? '';
     form.actual_unit = props.entry?.actual_unit || 'ページ';
     form.result_note = props.entry?.result_note || '';
@@ -248,11 +251,12 @@ async function chooseHistory({ record, kind }) {
     Object.assign(form, {
         work_category: seed.work_category || 'other', activity_type: seed.activity_type || '', plan_slot: 'hour',
         title: seed.title || '', project_job_id: seed.project_job_id || '', broad_project_id: seed.broad_project_id || '',
-        project_name_text: seed.project_name_text || '', entry_visibility: seed.entry_visibility || 'department',
+        project_name_text: seed.project_name_text || '', entry_visibility: 'department',
         actual_quantity: '', actual_unit: seed.actual_unit || 'ページ', result_note: '',
     });
     selectedProject.value = seed.project_job_id ? {id: seed.project_job_id, title: seed.project_label || record.project_job_name} : null;
     selectedBroadProject.value = null;
+    privateConfirmed.value = false;
     showMore.value = Boolean(form.activity_type || form.entry_visibility === 'private');
     requestToken.value = globalThis.crypto.randomUUID();
     sourcePickerOpen.value = false; error.value = '';
@@ -300,8 +304,22 @@ function openRequests() {
     router.get(route('events.create_job'), params, { onFinish: () => { handingOff.value = false; } });
 }
 
+const PRIVATE_CONFIRM_MESSAGE = '非公開にすると、部署の予定表では件名が灰色の「非公開」表示になり、同僚から内容が見えません。不必要な非公開は作業量分析などに影響がでる可能性があります。本当に非公開にしますか？';
+// 「内容を非公開」を選んだ時点で確認し、キャンセルなら公開に戻す
+function onVisibilityChange() {
+    if (form.entry_visibility !== 'private') { privateConfirmed.value = false; return; }
+    if (privateConfirmed.value) return;
+    if (confirm(PRIVATE_CONFIRM_MESSAGE)) privateConfirmed.value = true;
+    else form.entry_visibility = 'department';
+}
+
 async function save() {
     if (saving.value || handingOff.value) return;
+    // 非公開のまま保存する場合は、まだ確認していなければ確認する
+    if (form.entry_visibility === 'private' && !privateConfirmed.value) {
+        if (!confirm(PRIVATE_CONFIRM_MESSAGE)) { form.entry_visibility = 'department'; return; }
+        privateConfirmed.value = true;
+    }
     saving.value = true;
     error.value = '';
     try {
@@ -427,7 +445,8 @@ async function remove() {
                     <div v-if="showMore" class="space-y-3 rounded-lg border border-pink-200 bg-pink-50/50 p-3">
                         <label class="block text-sm">今日の進み・結果（任意）<textarea v-model="form.result_note" rows="2" maxlength="2000" class="mt-1 w-full rounded border p-2" placeholder="例：初校を提出、確認待ち"></textarea></label>
                         <label class="block text-sm">部署一覧での表示
-                            <select v-model="form.entry_visibility" class="mt-1 w-full rounded border p-2"><option value="department">内容を表示</option><option value="private">内容を非公開</option></select>
+                            <select v-model="form.entry_visibility" class="mt-1 w-full rounded border p-2" @change="onVisibilityChange"><option value="department">内容を表示</option><option value="private">内容を非公開</option></select>
+                            <span class="mt-1 block text-xs text-gray-500">必要がなければ「内容を表示」のままにしてください。不必要な非公開は作業量分析などに影響がでる可能性があります。</span>
                         </label>
                     </div>
                     <div v-if="activeContinuation && (!activeContinuation.type || activeContinuation.type === 'entry')" class="rounded border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
