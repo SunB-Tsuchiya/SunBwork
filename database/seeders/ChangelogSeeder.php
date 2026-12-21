@@ -37,6 +37,16 @@ class ChangelogSeeder extends Seeder
         ]);
     }
 
+    public function seedEventVisibilityDefault(): void
+    {
+        Changelog::updateOrCreate(['version' => 'event-visibility-default-1'], [
+            'title' => '予定が自動的に「非公開」になる不具合を修正',
+            'released_at' => '2026-12-21',
+            'summary' => 'ジョブに連動して作られる予定などが、公開範囲の指定なしに「非公開」で保存されていた不具合を直しました。',
+            'body' => '<section class="cl-fix"><h3>予定の公開範囲</h3><ul><li>旧形式の登録やジョブ連動で作られる予定が、自動的に「非公開」で保存されていた不具合を修正しました。今後は「社内公開」で保存されます。</li><li>11月以降に作られたジョブ連動の予定は、すべて「社内公開」に直しました。</li><li>マイジョブ作成で、前回の「内容を非公開」が履歴の引用や続きの入力に引き継がれないようにしました。</li><li>「内容を非公開」を選ぶと確認が出ます。必要がなければ「内容を表示」のままにしてください。不必要な非公開は、作業量分析などに影響がでる可能性があります。</li></ul></section>',
+        ]);
+    }
+
     public function seedScheduleOtherSplit(): void
     {
         (new ScheduleOtherSplitChangelogSeeder())->run();
@@ -187,6 +197,11 @@ class ChangelogSeeder extends Seeder
 
     public function run(): void
     {
+        // 1件だけ登録したいとき（本番反映用）: CHANGELOG_ONLY=event-visibility-default-1
+        if (getenv('CHANGELOG_ONLY') === 'event-visibility-default-1') {
+            $this->seedEventVisibilityDefault();
+            return;
+        }
         $this->seedPersonalCalendarScratchpad();
         $this->seedPersonalCalendarDisplay();
         $this->seedPrepressPdfUpload();
