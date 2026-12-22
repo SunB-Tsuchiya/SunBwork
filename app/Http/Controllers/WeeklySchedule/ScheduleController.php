@@ -35,11 +35,12 @@ class ScheduleController extends Controller
         return $base->startOfWeek(Carbon::MONDAY)->startOfDay();
     }
 
-    /** 閲覧権限を確認し、画面で使うチーム一覧を返す */
+    /** 閲覧権限を確認し、画面で使うチーム一覧を返す。チーム変更に追従するため、今週以降の行を現在のチームへ付け替えておく */
     private function authorizeView(Request $request): Collection
     {
         $user = $request->user();
         abort_unless($user && Access::canView($user), 403);
+        app(\App\Services\WeeklySchedule\WeeklyScheduleRollover::class)->realign(self::resolveWeekStart(null));
 
         return Access::visibleTeams($user);
     }

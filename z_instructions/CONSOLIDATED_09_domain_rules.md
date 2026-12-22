@@ -929,5 +929,6 @@ class MyNSystemTest extends TestCase
 - **案件との連携**: 品目の候補は `ProjectJob`（会社で絞り込み）。選ぶとクライアント・営業・頁数が入り `project_job_id` / `client_id` を保存。無い場合は自由入力（紐づけなし）。「更新済」列は作らず、行の `updated_at` / `updated_by` を最終更新として表示。
 - **前週からコピー**: 直前に行があった週から、その人が編集できる行のうち未登録のもの（担当＋クライアント＋品目が同じ行は重複させない）を、備考ごとコピー。現在の担当候補にいない人の行はコピーしない。
 - **週替わりの自動コピー**（2026-12-07）: `weekly-schedule:rollover` を毎週月曜 0:20（JST）に定期実行（`routes/console.php`。さくらの cron `schedule:run` で動く）。担当者ごとに、新しい週にまだ1行もない人の分だけ直前の週からコピー。備考・★もコピーし、最終更新の日時と更新者は元のまま。手動実行は `--week=月曜日` と `--dry-run` が使える。
+- **水曜夜の翌週分作成・チーム変更への追従**（2026-12-22）: `weekly-schedule:rollover --next` を毎週水曜 22:00（JST）に定期実行し、翌週の土台（今週の内容のコピー）を作る（木・金に翌週分を書く運用のため）。コピー元は全チームを通じて直前にデータがある週、コピー先は**その人の現在のチーム**。`WeeklyScheduleRollover::realign()` が**今週以降**の行を担当者の現在のチームへ付け替える（過去の週は元のまま。どのチームにもいない人・複数チームの人は動かさず「元メンバー」として残る）。画面を開いたとき（`authorizeView`）と自動コピーの前に実行される。
 - **Excel 取り込み**: `php artisan weekly-schedule:import {rows.json} --map={mapping.json} --week=YYYY-MM-DD [--dry-run]`。Excel のファイル区分は無視し、**担当者の所属チーム**で振り分ける。既に行がある週・チームには取り込まない。抽出スクリプトは `z_instructions/wsched_import/extract.py`。抽出結果の JSON と担当者の対応表（`mapping.json`）は社内情報のため **Git に載せない**（`.gitignore` 済み。さくらへは scp で直接送る）。
 - **テスト**: `tests/Feature/WeeklySchedule/*`（権限・行 API・前週コピー・印刷・取り込み）。テスト用 DB（`sunbwork_testing`）に migrate が必要。

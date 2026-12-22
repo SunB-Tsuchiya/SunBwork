@@ -106,11 +106,95 @@ class WeeklyScheduleRolloverTest extends TestCase
         $this->artisan('weekly-schedule:rollover', ['--week' => '2026-12-09'])->assertFailed();
     }
 
-    public function test_毎週月曜0時20分の定期実行に登録されている(): void
+    public function test_毎週月曜0時20分と水曜22時の定期実行に登録されている(): void
     {
-        $event = collect(app(Schedule::class)->events())->first(fn ($e) => str_contains((string) $e->command, 'weekly-schedule:rollover'));
-        $this->assertNotNull($event);
-        $this->assertSame('20 0 * * 1', $event->expression);
-        $this->assertSame('Asia/Tokyo', (string) $event->timezone);
+        $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains((string) $e->command, 'weekly-schedule:rollover'));
+        $monday = $events->first(fn ($e) => ! str_contains((string) $e->command, '--next'));
+        $wednesday = $events->first(fn ($e) => str_contains((string) $e->command, '--next'));
+        $this->assertNotNull($monday);
+        $this->assertSame('20 0 * * 1', $monday->expression);
+        $this->assertSame('Asia/Tokyo', (string) $monday->timezone);
+        $this->assertNotNull($wednesday);
+        $this->assertSame('0 22 * * 3', $wednesday->expression);
+        $this->assertSame('Asia/Tokyo', (string) $wednesday->timezone);
+    }
+
+    public function test_水曜夜の実行は来週分を作る(): void
+    {
+        $a = $this->member();
+        $this->row($a, '2026-12-21', '今週の品目');
+        Carbon::setTestNow(Carbon::parse('2026-12-23 22:00:00', 'Asia/Tokyo'));
+        $this->artisan('weekly-schedule:rollover', ['--next' => true])->assertSuccessful();
+        Carbon::setTestNow();
+
+        $this->assertSame(['今週の品目'], $this->items('2026-12-28', $a));
+    }
+
+    private function otherTeam(): Team
+    {
+        $team = Team::forceCreate(['name' => 'Bチーム', 'team_type' => 'unit', 'personal_team' => false, 'company_id' => $this->company->id, 'department_id' => $this->dept->id, 'user_id' => User::factory()->create()->id]);
+        WeeklyScheduleTeam::create(['team_id' => $team->id, 'sort_order' => 2]);
+
+        return $team;
+    }
+
+    public function test_チームが変わると_今週以降の行は新しいチームへ移り_過去の週は元のまま(): void
+    {
+        $b = $this->otherTeam();
+        $a = $this->member();
+        $this->row($a, '2026-12-14', '過去の週');
+        $this->row($a, '2026-12-21', '今週1');
+        $this->row($a, '2026-12-21', '今週2', ['sort_order' => 2]);
+        $this->row($a, '2026-12-28', '来週');
+        // A チームから B チームへ異動
+        $this->team->users()->detach($a->id);
+        $b->users()->attach($a->id);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-22 10:00:00', 'Asia/Tokyo'));
+        $moved = app(\App\Services\WeeklySchedule\WeeklyScheduleRollover::class)->realign(Carbon::parse('2026-12-21', 'Asia/Tokyo'));
+        Carbon::setTestNow();
+
+        $this->assertSame(3, $moved);
+        $inB = fn (string $w) => WeeklyScheduleRow::where('team_id', $b->id)->whereDate('week_start', $w)->orderBy('sort_order')->pluck('item_name')->all();
+        $this->assertSame(['今週1', '今週2'], $inB('2026-12-21'));
+        $this->assertSame(['来週'], $inB('2026-12-28'));
+        $this->assertSame([], $inB('2026-12-14'));
+        $this->assertSame(['過去の週'], $this->items('2026-12-14', $a));
+    }
+
+    public function test_チームが変わった人の次週コピーは新しいチームに入る(): void
+    {
+        $b = $this->otherTeam();
+        $a = $this->member();
+        $stay = $this->member();
+        $this->row($a, '2026-12-21', '移る人の品目');
+        $this->row($stay, '2026-12-21', '残る人の品目');
+        $this->team->users()->detach($a->id);
+        $b->users()->attach($a->id);
+
+        Carbon::setTestNow(Carbon::parse('2026-12-28 00:20:00', 'Asia/Tokyo'));
+        $this->artisan('weekly-schedule:rollover')->assertSuccessful();
+        Carbon::setTestNow();
+
+        $this->assertSame(['移る人の品目'], WeeklyScheduleRow::where('team_id', $b->id)->whereDate('week_start', '2026-12-28')->pluck('item_name')->all());
+        $this->assertSame(['残る人の品目'], $this->items('2026-12-28', $stay));
+        // 過去の週は元のチームのまま
+        $this->assertSame(['移る人の品目'], $this->items('2026-12-21', $a));
+    }
+
+    public function test_どのチームにも居ない人や複数チームの人の行は動かさない(): void
+    {
+        $b = $this->otherTeam();
+        $left = $this->member();
+        $both = $this->member();
+        $b->users()->attach($both->id);
+        $this->row($left, '2026-12-28', '外れた人');
+        $this->row($both, '2026-12-28', '兼務の人');
+        $this->team->users()->detach($left->id);
+
+        $moved = app(\App\Services\WeeklySchedule\WeeklyScheduleRollover::class)->realign(Carbon::parse('2026-12-21', 'Asia/Tokyo'));
+
+        $this->assertSame(0, $moved);
+        $this->assertSame(['外れた人'], $this->items('2026-12-28', $left));
     }
 }
