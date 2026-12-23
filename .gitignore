@@ -46,3 +46,6 @@ z_instructions/*得意先別*.xlsx
 
 # 本番（さくら）用ビルドの出力先（scripts/deploy-assets.sh。BUILD_PLAN1.md）
 /dist-sakura
+
+# ビルド済みファイルは Git に載せない（手元でビルドして scripts/deploy-assets.sh で さくらへ rsync。BUILD_PLAN1.md）
+/public/build
