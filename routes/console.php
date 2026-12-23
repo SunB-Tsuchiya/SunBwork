@@ -35,6 +35,5 @@ Schedule::command('work-jobs:sync-completions')->everyMinute()->withoutOverlappi
 Schedule::command('portfolio:prune-stale')->hourly()->withoutOverlapping();
 
 // 週間スケジュール（情報出版）: 毎週月曜 0:20 に、直前の週の内容を今週へコピーする（まだ行がない担当者の分だけ）
-Schedule::command('weekly-schedule:rollover')->weeklyOn(1, '00:20')->timezone('Asia/Tokyo')->withoutOverlapping();
-// 木・金に翌週分を書く運用のため、水曜の夜に翌週の土台（今週のコピー）を作る
-Schedule::command('weekly-schedule:rollover --next')->weeklyOn(3, '22:00')->timezone('Asia/Tokyo')->withoutOverlapping();
+// 翌週分の土台（今週のコピー）は、毎週水曜 0:20 にだけ作る（木・金に翌週分を書く運用のため。月曜には作らない＝書き換えた内容を上書きしない）
+Schedule::command('weekly-schedule:rollover --next')->weeklyOn(3, '00:20')->timezone('Asia/Tokyo')->withoutOverlapping();

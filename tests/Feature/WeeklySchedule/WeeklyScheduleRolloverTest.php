@@ -106,24 +106,21 @@ class WeeklyScheduleRolloverTest extends TestCase
         $this->artisan('weekly-schedule:rollover', ['--week' => '2026-12-09'])->assertFailed();
     }
 
-    public function test_毎週月曜0時20分と水曜22時の定期実行に登録されている(): void
+    public function test_定期実行は水曜0時20分の翌週分だけで_月曜には動かさない(): void
     {
         $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains((string) $e->command, 'weekly-schedule:rollover'));
-        $monday = $events->first(fn ($e) => ! str_contains((string) $e->command, '--next'));
-        $wednesday = $events->first(fn ($e) => str_contains((string) $e->command, '--next'));
-        $this->assertNotNull($monday);
-        $this->assertSame('20 0 * * 1', $monday->expression);
-        $this->assertSame('Asia/Tokyo', (string) $monday->timezone);
-        $this->assertNotNull($wednesday);
-        $this->assertSame('0 22 * * 3', $wednesday->expression);
-        $this->assertSame('Asia/Tokyo', (string) $wednesday->timezone);
+        $this->assertCount(1, $events);
+        $event = $events->first();
+        $this->assertStringContainsString('--next', (string) $event->command);
+        $this->assertSame('20 0 * * 3', $event->expression);
+        $this->assertSame('Asia/Tokyo', (string) $event->timezone);
     }
 
-    public function test_水曜夜の実行は来週分を作る(): void
+    public function test_水曜の実行は来週分を作る(): void
     {
         $a = $this->member();
         $this->row($a, '2026-12-21', '今週の品目');
-        Carbon::setTestNow(Carbon::parse('2026-12-23 22:00:00', 'Asia/Tokyo'));
+        Carbon::setTestNow(Carbon::parse('2026-12-23 00:20:00', 'Asia/Tokyo'));
         $this->artisan('weekly-schedule:rollover', ['--next' => true])->assertSuccessful();
         Carbon::setTestNow();
 
