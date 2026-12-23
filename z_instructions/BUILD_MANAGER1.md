@@ -1,0 +1,32 @@
+# BUILD_MANAGER1 — public/build 増加対策 進捗管理
+
+仕様・設計: `BUILD_PLAN1.md` / 新セッション用: `BUILD1_PROMPT.md`
+
+## 作業フロー
+1. 関連コードを読む → 2. 設計確認（承認済みの範囲だけ実装）→ 3. フェーズごとに実装 → 4. 利用者確認
+- 本番 SSH・rsync・削除は**事前にコマンドを提示して確認**（CLAUDE.md の SSH ルール）。破壊的な操作（整理・削除）は dry-run を見せてから。
+- さくらの `git merge` / `git diff --quiet` はメモリ不足で強制終了される。ガードは `git status --porcelain -uno`、取り込みは `git diff -z --no-renames --name-only BASE NEW | xargs -0 git checkout NEW --` → `git update-ref HEAD NEW`（`public/build` に空白入りの名前があるので `-z` 必須）。
+- 一部機能だけを反映する隔離 worktree 方式は、メモリ `feedback_sakura_deploy_isolated_worktree` を参照。
+
+## 進捗一覧
+| P | 内容 | 状態 |
+|---|---|---|
+| 0 | 現状調査・設計書作成 | ✅ 2026-12-23（承認待ち） |
+| 1 | `vite.config.js`（出力先の切替）・`scripts/deploy-assets.sh`（--dry-run 付き）・`scripts/prune-assets.php`・`.gitignore`（dist-sakura） | ✅ 2026-12-23（手元で検証済み。さくらへの送信は P2 から） |
+| 2 | 配信経路の試運転（追跡解除の前。最新ビルドを rsync し、追加のみで差分がないことを確認） | ⬜ |
+| 3 | 追跡解除のコミット・さくらへの反映（`--cached`・ダウンタイムなし）・手元の確認 | ⬜ |
+| 4 | さくらの履歴を縮める（任意） | ⬜ |
+| 5 | 古いファイルの整理（dry-run→実行） | ⬜ |
+| 6 | 文書の更新（`DEPLOY_SAKURA.md`・`CLAUDE.md`・メモリ）・完了処理（archived へ移動） | ⬜ |
+
+## 確認済みの事実（2026-12-23）
+- 追跡 60,252 ファイル（624 種類 × 約 97 世代）。最新 1 世代は約 900 ファイル・19MB。1 回のビルドで約 470 ファイルが変わる。
+- さくら: rsync/scp/find あり、Node.js/npm なし。`.git` 1.0GB（pack 1 個）。pack 設定済み（threads=1・windowMemory=64m・packedGitLimit=128m・packedGitWindowSize=16m）。ディスク空き 908GB。
+- `HandleInertiaRequests::version` は `public/build/manifest.json` のハッシュを使う。
+
+## 確定した決定事項（2026-12-23 利用者「案どおり」）
+D-1 古いファイルの保持 30 日 / D-2 さくらの履歴を浅くする（P4）/ D-3 追跡解除はさくら本番が使っている系統（ブランチ `feature/build-untrack-20261223`。土台は本番 HEAD `4d04bf534`）/ D-4 移行は夜間
+
+## 作業ログ
+- 2026-12-23: 調査・設計書（PLAN/MANAGER/PROMPT）作成。利用者の承認待ち。
+- 2026-12-23: 承認（D-1〜D-4 案どおり）。P1 完了: 本番用ビルド（VITE_OUT_DIR=dist-sakura/build）が今の本番ビルドと 898 件すべて同一であることを確認。prune-assets.php は一覧のみ・上限中止・manifest 破損時中止・コピー上での削除を検証（DAYS=0 が既定の30日に戻る不具合を修正）。次は P2（さくらへ dry-run → 実送信の試運転。実行前に利用者へコマンドを提示）。

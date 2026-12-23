@@ -43,3 +43,6 @@ yarn-error.log
 # サンエー印刷 売上レポート: 得意先名を含む実データ・サンプルのExcelは git に上げない（SUNASALES_PLAN1.md §4・§10）
 z_instructions/★*得意先別*.xlsx
 z_instructions/*得意先別*.xlsx
+
+# 本番（さくら）用ビルドの出力先（scripts/deploy-assets.sh。BUILD_PLAN1.md）
+/dist-sakura
