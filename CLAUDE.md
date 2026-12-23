@@ -79,7 +79,7 @@ codex exec review --uncommitted --title "<変更内容の簡潔な説明>"
 > ### 🚨 さくらデプロイ最重要ルール — ビルド済みファイル（public/build）は Git に載せない（2026-12-23〜）
 >
 > **Vue/JS ファイルを変更してさくらへ反映する場合は、手元で本番用ビルドを作り、`rsync` で送る。ビルド結果を Git にコミットしない。**
-> （設計: `z_instructions/BUILD_PLAN1.md`。さくらは追跡解除済み。さくらには Node.js がないので、ビルドは必ず手元）
+> （設計: `z_instructions/archived/BUILD_PLAN1.md`。さくらは追跡解除済み。さくらには Node.js がないので、ビルドは必ず手元）
 >
 > ```
 > ① git push                              # ソースだけ（public/build は含めない）
