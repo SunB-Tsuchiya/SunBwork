@@ -36,7 +36,7 @@ codex exec review --uncommitted --title "<変更内容の簡潔な説明>"
 
 **注意点:**
 - `--uncommitted` は staged / unstaged / untracked のすべての差分をレビュー対象にする。特定コミットをレビューしたい場合は `--commit <SHA>`、ブランチ差分なら `--base <branch>` を使う。
-- `public/build/assets/` 配下の大量の削除/追加ファイル（Vite のコンテンツハッシュ変更によるもの）が `git diff` に混ざり、出力が非常に大きくなる（1MB超）。ツール側で自動的にファイル保存されるので、末尾（`tail`）や `grep -n "Review comment\|\[P[0-9]\]"` で指摘部分だけを抽出して確認すること。
+- （旧系統のブランチのみ）`public/build/assets/` 配下の大量の削除/追加ファイル（Vite のコンテンツハッシュ変更によるもの）が `git diff` に混ざり、出力が非常に大きくなる（1MB超）。追跡解除後のブランチでは混ざらない。ツール側で自動的にファイル保存されるので、末尾（`tail`）や `grep -n "Review comment\|\[P[0-9]\]"` で指摘部分だけを抽出して確認すること。
 - 指摘内容は `[P1]`〜`[P3]` のような優先度付きで返る。**指摘を鵜呑みにせず、実際にコードを確認してから対応要否を判断すること**（過去に `updated_at` の誤用を正しく指摘した実績あり）。
 - レビュー後に修正した場合は、Vue/JS ファイルを変更していれば `npm run build` を忘れずに実行する。
 - Codex 実行には OpenAI API（ChatGPT ログイン経由）への通信が発生する点に留意。
@@ -71,28 +71,28 @@ codex exec review --uncommitted --title "<変更内容の簡潔な説明>"
 8. npm run build
 ```
 
-⚠️ **pull 前に `npm run build` を実行してはいけない。** 古いソースでビルドした後に push すると、さくらの最新ビルドを上書きして機能が消える危険がある。
+⚠️ **pull 前に `npm run build` を実行してはいけない。** 古いソースでビルドすると、手元の画面が古くなる。（旧系統のブランチでは、その後に push すると、さくらの最新ビルドを上書きして機能が消える危険もあった。追跡解除後は、ビルド結果は Git に載らないので、この事故は起きない）
 
 **「git にアップ」「さくらにデプロイ」を求められたとき:**
 → `z_instructions/DEPLOY_SAKURA.md` の手順に従う。**急ぎの場合でも手順を省略してはいけない。**
 
-> ### 🚨 さくらデプロイ最重要ルール — VITE_APP_BASE_PATH
+> ### 🚨 さくらデプロイ最重要ルール — ビルド済みファイル（public/build）は Git に載せない（2026-12-23〜）
 >
-> **Vue/JS ファイルを変更してさくらにデプロイする場合、必ず以下の順序を守ること。**  
-> この手順を守らずにビルドすると、さくら本番のアセットがローカル用のパスで上書きされ、全画面で 404 エラーが発生する（過去に実際に発生した）。
+> **Vue/JS ファイルを変更してさくらへ反映する場合は、手元で本番用ビルドを作り、`rsync` で送る。ビルド結果を Git にコミットしない。**
+> （設計: `z_instructions/BUILD_PLAN1.md`。さくらは追跡解除済み。さくらには Node.js がないので、ビルドは必ず手元）
 >
 > ```
-> ① sed -i 's/^VITE_APP_BASE_PATH=$/VITE_APP_BASE_PATH=\/members/' .env
-> ② npm run build
-> ③ git add public/build/ && git commit && git push
-> ④ ssh でさくらに git pull
-> ⑤ sed -i 's/^VITE_APP_BASE_PATH=\/members$/VITE_APP_BASE_PATH=/' .env
-> ⑥ npm run build   ← このビルドはコミットしない（ローカル専用）
+> ① git push                              # ソースだけ（public/build は含めない）
+> ② scripts/deploy-assets.sh --dry-run    # 本番用ビルド（/members 付き → dist-sakura/build）を作り、送る内容を確認
+> ③ scripts/deploy-assets.sh              # 追加のみで rsync（先に assets、最後に manifest.json）
+> ④ ssh でさくらに反映（ガード付き。手順は DEPLOY_SAKURA.md）
 > ```
 >
-> - ① を忘れてローカル用（空パス）のままビルドして push → さくら全画面 404
-> - ⑤⑥ を忘れると次回のローカル開発ビルドが `/members` パスになりローカルが壊れる
-> - **「急いでいる」「バグ修正だけ」などの理由でこの手順をスキップしてはいけない**
+> - **`.env` の `VITE_APP_BASE_PATH` は書き換えない。** スクリプトがコマンド単位で `/members` を指定する（切り替え忘れ・戻し忘れによる全画面 404 は起きなくなった）。スクリプトは、`/members` なしの参照（手元用ビルド）や `manifest.json` の欠落を検出すると送信前に止まる。
+> - **`rsync` に `--delete` を付けない**（開いたままの画面が古い部品を読んで 404 になるため）。古いファイルの整理は `scripts/deploy-assets.sh --prune`（一覧確認→`--apply`。30 日超・最新 manifest に載っていないものだけ）。
+> - PHP/Blade のみの変更なら ②③ は不要。
+> - **移行中の注意:** 手元のブランチがまだ `public/build` を追跡している間（旧系統）は、`git add -A` / `git commit -a` を使わず、`public/build` をコミットしない。追跡解除のコミット（`feature/build-untrack-20261223`）を取り込んだブランチでは、`public/build` は Git の管理外。
+> - さくらの `git merge` はメモリ不足で強制終了されることがある。ガードと代替の取り込み手順は `DEPLOY_SAKURA.md`（「さくらの git 取り込み」）を使う。
 
 **さくら SSH 接続について:**
 - SSH 接続先情報は `z_instructions/DEPLOY_SAKURA.md` に記載されている。

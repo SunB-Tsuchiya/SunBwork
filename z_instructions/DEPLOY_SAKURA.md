@@ -6,27 +6,28 @@
 
 ---
 
-## 🚨 最重要警告 — VITE_APP_BASE_PATH ビルドミス
+## 🚨 最重要警告 — ビルド済みファイルは Git に載せず、rsync で送る（2026-12-23〜）
 
-**過去に実際に発生した障害:** Vue/JS ファイルを修正後、VITE_APP_BASE_PATH を切り替えずにローカル用（空）のままビルドして git push → さくら本番の全アセットが `/build/assets/xxx.js`（`/members` なし）のパスで上書きされ、全画面で 404 エラーが発生した。
+**経緯:** `public/build`（Vite のビルド結果）を Git で追跡していたため、反映のたびに約 470 ファイルが積み上がり（約 6.3 万ファイル・`.git` 1.1GB）、さくらの `git` がメモリ不足で強制終了されるようになった。また、`VITE_APP_BASE_PATH` を切り替えずにビルドして push し、さくら本番が全画面 404 になった事故もあった。2026-12-23 に、ビルド済みファイルを Git の管理外にし、手元でビルドして `rsync` で送る方式へ変更した（設計: `BUILD_PLAN1.md` / 進捗: `BUILD_MANAGER1.md`）。
 
-### さくらデプロイ時のビルドは必ずこの 6 ステップ
+### Vue/JS を変更したときの反映手順（4 ステップ）
 
 | ステップ | コマンド | 目的 |
 |---|---|---|
-| ① | `sed -i 's/^VITE_APP_BASE_PATH=$/VITE_APP_BASE_PATH=\/members/' .env` | さくら用に切り替え |
-| ② | `npm run build` | `/members` ベースパスでビルド |
-| ③ | `git add public/build/ && git commit && git push` | さくら用アセットをコミット |
-| ④ | `ssh ... "git pull"` | さくらに反映 |
-| ⑤ | `sed -i 's/^VITE_APP_BASE_PATH=\/members$/VITE_APP_BASE_PATH=/' .env` | ローカル用に戻す |
-| ⑥ | `npm run build` | ローカル用にリビルド（**コミットしない**） |
+| ① | `git push`（ソースのみ） | ソースを GitHub へ |
+| ② | `scripts/deploy-assets.sh --dry-run` | 本番用ビルド（`/members` 付き）を `dist-sakura/build` に作り、さくらへ送る内容を確認（書き込みなし） |
+| ③ | `scripts/deploy-assets.sh` | 追加のみで `rsync`（先に `assets/`、最後に `manifest.json`） |
+| ④ | さくらで反映（下記「さくらの git 取り込み」） | PHP のソースを反映 |
 
-**禁止パターン:**
-- ❌ ①を飛ばして `npm run build` → push（さくら全画面 404）
-- ❌ ⑤⑥を省略（次回ローカル開発が `/members` パスになり壊れる）
-- ❌ 「バグ修正だけだから」「急いでいるから」を理由に手順を省略
-
-**ビルドせずに PHP/Blade のみ変更した場合は ①〜⑥ 不要。** Vue/JS ファイルに変更がない場合は、ソースファイルのみコミットして push → さくらで `git pull` のみでよい。
+**ルール:**
+- ✅ `.env` の `VITE_APP_BASE_PATH` は**書き換えない**。スクリプトがコマンド単位で `/members` を指定する（旧 6 ステップの「切り替え→ビルド→戻す→リビルド」は不要）。
+- ✅ スクリプトは、送信前に (a) `manifest.json` の存在、(b) `/members` なしの `/build/assets/` 参照（手元用ビルドの混入）、(c) manifest が指す全ファイルの存在を確認し、問題があれば止まる。
+- ❌ `rsync` に `--delete` を付けない（開いたままの画面が古い部品を読んで 404 になる）。
+- ❌ ビルド結果（`public/build`、`dist-sakura`）を `git add` / コミットしない（さくら系統では `.gitignore` 済み）。
+- ✅ ビルド結果が載るのは「さくら」と「手元の `public/build`（手元用）」だけ。手元用ビルド（`VITE_APP_BASE_PATH` 空）は `public/build` に出力され、本番用とは別物。
+- ✅ PHP/Blade/migration のみの変更なら ②③ は不要。
+- **古いファイルの整理:** `scripts/deploy-assets.sh --prune`（一覧のみ）→ 内容確認 → `--prune --apply [--max N] [--days D]`。最新 manifest に載っておらず、更新から 30 日を超えたファイルだけを消す。件数が上限（既定 2000）を超えると止まる。
+- **移行中の注意:** 手元のブランチがまだ `public/build` を追跡している間（旧系統）は、`git add -A` / `git commit -a` を使わず、`public/build` をコミットしない。追跡解除のコミット（ブランチ `feature/build-untrack-20261223`）を取り込んだブランチで解消する。
 
 ---
 
@@ -71,63 +72,45 @@ docker compose exec laravel bash -lc "php artisan ziggy:generate resources/js/zi
 
 ---
 
-## 3. さくら用ビルド（Vue/JS を変更した場合のみ）
+## 3. 本番用ビルドの送信（Vue/JS を変更した場合のみ）
 
 > **Vue/JS ファイルを変更していない場合（PHP/Blade/migration のみ）はこのステップを飛ばしてステップ4へ。**
-
-### 🚨 VITE_APP_BASE_PATH の切り替えは **必ずこの順序** で行う — 省略厳禁
+> Node.js はさくらにない。ビルドは必ず手元で行う。ビルドには `vendor`（Ziggy）と `node_modules` が必要。
 
 ```bash
-# ① .env を さくら用 に切り替え（/members を設定）← これを忘れると本番が全画面 404 になる
-sed -i 's/^VITE_APP_BASE_PATH=$/VITE_APP_BASE_PATH=\/members/' /home/w229/SunBwork/.env
+# 送る内容の確認（本番用ビルドを作る。さくらへは書き込まない）
+scripts/deploy-assets.sh --dry-run
 
-# 切り替え確認（必ず確認すること）
-grep VITE_APP_BASE_PATH /home/w229/SunBwork/.env
-# → VITE_APP_BASE_PATH=/members  と表示されることを確認
-
-# ② さくら用ビルド実行
-npm run build
-
-# ③ ビルド成功を確認してからコミットへ進む
+# 問題なければ送信（追加のみ。先に assets、最後に manifest.json）
+scripts/deploy-assets.sh
 ```
 
-> **注意:** `sed -i` はWSL/Linux環境（ローカル操作）なので `-i` 引数なしで正しい。さくらサーバ上（BSD）では `-i ''` が必要だが、ここはローカルでの操作。
+- `.env` は触らない。`VITE_APP_BASE_PATH=/members` はスクリプトが指定する。
+- ビルド結果は `dist-sakura/build/`（Git 管理外）に出力される。手元用の `public/build` には触れない。
+- SSH・rsync はユーザーへ事前にコマンドを提示してから実行する（CLAUDE.md のルール）。
 
 ---
 
 ## 4. コミット
 
 ```bash
-# 変更したファイルを明示的に指定してステージング
-git add <変更したController/Model/Migration/routesファイル> \
-        public/build/ \
+# 変更したファイルを明示的に指定してステージング（public/build / dist-sakura は含めない）
+git add <変更したController/Model/Migration/routes/Vueファイル> \
         resources/js/ziggy.js   # routes/web.php を変更した場合のみ
 
 # z_instructions/ に新規ファイルがあれば必ず追加
 git add z_instructions/   # 新規ドキュメントがあれば
 
-git commit -m "feat/fix/build: <変更内容の説明>"
+git commit -m "feat/fix: <変更内容の説明>"
 ```
 
 ---
 
-## 5. ローカル用ビルドへ戻す（Vue/JS を変更した場合のみ・コミット直後に必ず実行）
-
-### 🚨 これを忘れると次回の開発ビルドが `/members` ベースパスになり、ローカル環境が壊れる
+## 5. 手元用ビルド（ローカルの動作確認用。コミットしない）
 
 ```bash
-# .env をローカル用に戻す（/members を空にする）
-sed -i 's/^VITE_APP_BASE_PATH=\/members$/VITE_APP_BASE_PATH=/' /home/w229/SunBwork/.env
-
-# 戻し確認（必ず確認すること）
-grep VITE_APP_BASE_PATH /home/w229/SunBwork/.env
-# → VITE_APP_BASE_PATH=  （空）と表示されることを確認
-
-# ローカル用ビルドを実行
-npm run build
+npm run build     # .env の VITE_APP_BASE_PATH は空のまま。public/build に出力される（Git 管理外）
 ```
-
-> **このビルドはコミットしない。** ローカル専用のビルドです。さくら用アセットを上書きしてしまう。
 
 ---
 
@@ -182,6 +165,21 @@ ssh silverlamb759@silverlamb759.sakura.ne.jp "cd ~/SunBWork && git pull && php a
 
 ---
 
+## さくらの git 取り込み（メモリ不足で `git merge` / `git diff --quiet` が強制終了される場合）
+
+2026-12-23 に `public/build` を追跡から外して以降、さくらの `git` は軽くなった（インデックス 3,313 件・`git status` 0.015 秒）。それでも強制終了される場合に備えた手順:
+
+- 未コミットの確認は `git diff --quiet` ではなく `git status --porcelain -uno`（出力が空ならきれい）。
+- 取り込みは、ガード（HEAD が想定どおり・変更ファイルが想定どおり・削除なし）を通してから:
+  ```bash
+  git fetch origin <branch>
+  git diff -z --no-renames --name-only BASE NEW | xargs -0 git checkout NEW --   # ファイル名に空白があるので -z 必須
+  git update-ref HEAD NEW
+  ```
+- `.git/config` にメモリ抑制設定済み（`pack.threads=1`、`pack.windowMemory=64m`、`core.packedGitLimit=128m`、`core.packedGitWindowSize=16m`）。`git gc --auto` が失敗すると `.git/gc.log` が残るので、あれば内容を確認して退避する。
+
+---
+
 ## ⚠️ public/ 直下の静的ファイルに関する注意
 
 `~/www/members/` は `~/SunBWork/public/` の**シンボリックリンクではなく実体ディレクトリ**。
@@ -201,7 +199,7 @@ cp ~/SunBWork/public/favicon.svg ~/www/members/favicon.svg
 cp ~/SunBWork/public/apple-touch-icon.png ~/www/members/apple-touch-icon.png
 ```
 
-> `public/build/` 配下のアセットはシンボリックリンク経由で自動反映されるため不要。
+> `public/build/` 配下のアセットは、`~/www/members/build/` が `~/SunBWork/public/build/` へのシンボリックリンクなので、`scripts/deploy-assets.sh` で `~/SunBWork/public/build/` へ送れば自動で反映される（コピー不要）。
 
 ---
 
@@ -212,35 +210,24 @@ cp ~/SunBWork/public/apple-touch-icon.png ~/www/members/apple-touch-icon.png
      ↓ routes/web.php 変更あり?
      Yes → [ステップ2] Ziggy 再生成
      No  ↓
-[ステップ3] VITE=空 → VITE=/members に sed で変更 → npm run build
-     ↓ ビルド成功?
-     No → エラーを調査・修正してからやり直し（.envをローカル用に戻すのを忘れずに）
+[ステップ3] scripts/deploy-assets.sh --dry-run → 問題なければ scripts/deploy-assets.sh
+     ↓ ビルド成功・安全確認 OK?
+     No → エラーを調査・修正してからやり直し（/members なしの参照があれば送信前に止まる）
      Yes ↓
-[ステップ4] git add + git commit
+[ステップ4] git add + git commit（public/build は含めない）
      ↓
-[ステップ5] VITE=/members → VITE=空 に sed で変更 → npm run build（コミットしない）
-     ↓
-[ステップ6] ユーザーへ push & さくら側デプロイ手順を伝える
+[ステップ6] push → さくらの git 取り込み（下記）をユーザーへ伝える
 ```
 
 ---
 
 ## よくあるミスと対処
 
-### ミス1: ステップ5を忘れた（.env が /members のまま）
+### ミス1: 手元用ビルド（`/members` なし）を本番へ送ろうとした
 
-**症状:** 次の `npm run build` で生成されるアセットのパスが `/members/build/assets/...` になり、
-ローカル (`http://localhost:8000`) で 404 になる。
-
-**対処:**
-```bash
-# .env の現状確認
-grep VITE_APP_BASE_PATH /home/tchirosb/SunBWork/.env
-
-# /members になっていたらローカル用に戻す
-sed -i 's/^VITE_APP_BASE_PATH=\/members$/VITE_APP_BASE_PATH=/' /home/tchirosb/SunBWork/.env
-npm run build
-```
+**症状:** さくらの全画面で 404（`/build/assets/…` を読みに行く）。
+**対策:** `scripts/deploy-assets.sh` は、`/members` が付いていない `/build/assets/` の参照を見つけると、送信前に止まる。`rsync` を手で実行せず、必ずスクリプトを使う。
+**もし送ってしまったら:** 本番用ビルドを `scripts/deploy-assets.sh` でもう一度送る（`manifest.json` が本番用に戻れば直る）。
 
 ---
 
