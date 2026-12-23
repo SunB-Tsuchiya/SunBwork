@@ -149,30 +149,43 @@ class WeeklyScheduleRowApiTest extends TestCase
         $this->actingAs($outsider)->getJson(route('user.weekly_schedule.suggest', ['kind' => 'client', 'team_id' => $this->team->id]))->assertForbidden();
     }
 
-    public function test_前週からコピーは編集できる行だけで_重複させず_備考もコピーする(): void
+    public function test_前週からコピーは未入力の人の分だけで_入力済みの人は触らず_備考もコピーする(): void
     {
         $leader = $this->member();
         $this->team->forceFill(['leader_id' => $leader->id])->save();
         $me = $this->member();
         $mate = $this->member();
+        $early = $this->member();
         // 前週（11/23）の行。間に空の週があっても「直前に行があった週」から取る
-        $mk = fn ($u, $item, $note) => WeeklyScheduleRow::create([
-            'company_id' => $this->company->id, 'team_id' => $this->team->id, 'week_start' => '2026-11-23',
+        $mk = fn ($u, $item, $note, $week = '2026-11-23') => WeeklyScheduleRow::create([
+            'company_id' => $this->company->id, 'team_id' => $this->team->id, 'week_start' => $week,
             'user_id' => $u->id, 'client_name' => 'C', 'item_name' => $item, 'note' => $note, 'sort_order' => 1,
         ]);
         $mk($me, '自分の品目', '9/18 校了');
         $mk($mate, '他人の品目', 'x');
+        $mk($early, '先走りの前週', 'y');
+        // 先に今週の内容を書き換えている人（元の行と品目が違う）
+        $mk($early, '書き換え済み', 'z', '2026-12-07');
         $payload = ['team_id' => $this->team->id, 'week_start' => '2026-12-07'];
 
-        // メンバーは自分の行だけ
+        // 画面の確認表示: 誰の分が入るか（入力済みの人は含まれない）
+        $this->actingAs($leader)->get(route('user.weekly_schedule.index', ['team' => $this->team->id, 'week' => '2026-12-07']))
+            ->assertOk()->assertInertia(fn ($page) => $page->component('WeeklySchedule/Index', false)
+                ->where('copy.source_week', '2026-11-23')->has('copy.names', 2));
+
+        // メンバーは自分の分だけ
         $this->actingAs($me)->postJson(route('user.weekly_schedule.copy_previous'), $payload)->assertOk()->assertJsonPath('copied', 1);
         $copied = WeeklyScheduleRow::whereDate('week_start', '2026-12-07')->where('user_id', $me->id)->first();
         $this->assertSame('9/18 校了', $copied->note);
-        // 2回目は重複しない
+        // 2回目は何も起きない（自分はもう入力済み）
         $this->actingAs($me)->postJson(route('user.weekly_schedule.copy_previous'), $payload)->assertOk()->assertJsonPath('copied', 0);
-        // リーダーは残り（他人の行）もコピーできる
+        // リーダーは残りの未入力の人（mate）の分。入力済みの early は触らない
         $this->actingAs($leader)->postJson(route('user.weekly_schedule.copy_previous'), $payload)->assertOk()->assertJsonPath('copied', 1);
-        $this->assertSame(2, WeeklyScheduleRow::whereDate('week_start', '2026-12-07')->count());
+        $this->assertSame(['書き換え済み'], WeeklyScheduleRow::whereDate('week_start', '2026-12-07')->where('user_id', $early->id)->pluck('item_name')->all());
+        $this->assertSame(3, WeeklyScheduleRow::whereDate('week_start', '2026-12-07')->count());
+        // 削除した行は復活しない（me は行が1つでもある限り対象外）
+        WeeklyScheduleRow::whereDate('week_start', '2026-12-07')->where('user_id', $me->id)->update(['item_name' => '直した品目']);
+        $this->actingAs($leader)->postJson(route('user.weekly_schedule.copy_previous'), $payload)->assertOk()->assertJsonPath('copied', 0);
     }
 
     public function test_印刷ページは全チームと1チームを返す(): void

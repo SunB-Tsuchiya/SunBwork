@@ -129,6 +129,12 @@ class ScheduleController extends Controller
             'routePrefix' => Str::before($request->route()->getName(), '.weekly_schedule.'),
             'teams' => $teams->map(fn ($t) => ['id' => $t->id, 'name' => $t->name])->values(),
             'table' => $team ? self::buildTeamTable($user, $team, $weekStart) : null,
+            // 「前週からコピー」の確認表示用（誰の分が、どの週から入るか）
+            'copy' => $team ? (function () use ($user, $team, $weekStart) {
+                $plan = $this->copyPlan($user, $team, $weekStart);
+
+                return ['source_week' => $plan['source_week'], 'names' => $plan['names']];
+            })() : ['source_week' => null, 'names' => []],
             'week' => [
                 'start' => $weekStart->toDateString(),
                 'end' => $weekStart->copy()->addDays(4)->toDateString(), // 月〜金
@@ -249,9 +255,38 @@ class ScheduleController extends Controller
     }
 
     /**
-     * 前週からコピー（運用は「前週をコピーして書き換え」）。
-     * 直前に行があった週から、その人が編集できる行のうち未登録のもの（担当＋クライアント＋品目が同じ行は重複させない）をコピーする。
-     * チームの管理者は自チーム（情報出版の管理者は選んだチーム）の全行。備考もコピーする。
+     * 「前週からコピー」の対象を求める（画面の確認表示と、実際のコピーで同じ規則を使う）。
+     * 規則は自動コピー（WeeklyScheduleRollover）と同じ:
+     *  - コピー元は、対象週より前で、全チームを通じて直前にデータがある週
+     *  - 対象週に（どのチームでも）1行もない担当者の分だけ。すでに1行でもある人は触らない
+     *  - コピー先はこのチーム。自分が行を追加してよい担当者（メンバーは自分、リーダーはチーム全員）に限る
+     *
+     * @return array{source_week: ?string, rows: Collection, names: array<int, string>}
+     */
+    private function copyPlan(User $actor, Team $team, Carbon $target): array
+    {
+        $teamIds = \App\Models\WeeklySchedule\WeeklyScheduleTeam::pluck('team_id')->all();
+        $sourceWeek = WeeklyScheduleRow::whereIn('team_id', $teamIds)->whereDate('week_start', '<', $target->toDateString())->max('week_start');
+        if (! $sourceWeek) {
+            return ['source_week' => null, 'rows' => collect(), 'names' => []];
+        }
+        $sourceWeek = substr((string) $sourceWeek, 0, 10);
+
+        $filled = WeeklyScheduleRow::whereIn('team_id', $teamIds)->whereDate('week_start', $target->toDateString())->pluck('user_id')->unique()->all();
+        $candidates = Access::assignees($team)
+            ->filter(fn ($a) => ! in_array($a->id, $filled, true) && Access::canCreateFor($actor, $team, $a->id));
+
+        $rows = WeeklyScheduleRow::whereIn('team_id', $teamIds)->whereDate('week_start', $sourceWeek)
+            ->whereIn('user_id', $candidates->pluck('id')->all())
+            ->orderBy('user_id')->orderBy('team_id')->orderBy('sort_order')->orderBy('id')->get();
+        $names = $candidates->filter(fn ($a) => $rows->contains('user_id', $a->id))->pluck('name')->values()->all();
+
+        return ['source_week' => $sourceWeek, 'rows' => $rows, 'names' => $names];
+    }
+
+    /**
+     * 前週からコピー。対象週にまだ1行もない担当者の分だけ、直前の週の内容（備考・★も）をコピーする。
+     * 入力済みの人の行は変更しない（上書き・重複・削除した行の復活が起きない）。最終更新の日時・更新者は元の行のまま。
      */
     public function copyPrevious(Request $request): JsonResponse
     {
@@ -264,40 +299,27 @@ class ScheduleController extends Controller
         abort_unless(Access::canView($user) && Access::isScheduleTeam($team), 403);
 
         $target = self::resolveWeekStart($data['week_start']);
-        $sourceWeek = WeeklyScheduleRow::where('team_id', $team->id)->whereDate('week_start', '<', $target->toDateString())->max('week_start');
-        if (! $sourceWeek) {
-            return response()->json(['copied' => 0, 'source_week' => null]);
-        }
-
-        $assigneeIds = Access::assignees($team)->pluck('id')->all();
-        $source = WeeklyScheduleRow::with('team')->where('team_id', $team->id)
-            ->whereDate('week_start', $sourceWeek)->orderBy('sort_order')->orderBy('id')->get();
-        $existing = WeeklyScheduleRow::where('team_id', $team->id)->whereDate('week_start', $target->toDateString())->get();
-        $keys = $existing->map(fn ($r) => $r->user_id . '|' . $r->client_name . '|' . $r->item_name)->flip();
-        $next = $existing->groupBy('user_id')->map(fn ($g) => (int) $g->max('sort_order'))->all();
-
         $copied = 0;
-        \DB::transaction(function () use ($source, $user, $team, $target, $assigneeIds, &$keys, &$next, &$copied) {
-            foreach ($source as $r) {
-                // 現在の担当候補（チームの正社員・契約社員）に居ない人の行はコピーしない
-                if (! in_array($r->user_id, $assigneeIds, true) || ! Access::canEditRow($user, $r)) {
-                    continue;
-                }
-                $key = $r->user_id . '|' . $r->client_name . '|' . $r->item_name;
-                if ($keys->has($key)) {
-                    continue;
-                }
-                $keys->put($key, true);
-                $next[$r->user_id] = ($next[$r->user_id] ?? 0) + 1;
-                WeeklyScheduleRow::create(array_merge(
-                    $r->only(['company_id', 'team_id', 'user_id', 'client_name', 'client_id', 'item_name', 'project_job_id', 'is_new', 'sales_rep_name', 'page_count', 'note']),
-                    ['week_start' => $target->toDateString(), 'sort_order' => $next[$r->user_id], 'created_by' => $user->id, 'updated_by' => $user->id]
-                ));
+        $plan = null;
+        \DB::transaction(function () use ($user, $team, $target, &$copied, &$plan) {
+            $plan = $this->copyPlan($user, $team, $target);
+            $order = [];
+            foreach ($plan['rows'] as $r) {
+                $copy = $r->replicate();
+                $copy->team_id = $team->id;
+                $copy->week_start = $target->toDateString();
+                $copy->sort_order = $order[$r->user_id] = ($order[$r->user_id] ?? 0) + 1;
+                $copy->created_by = $user->id;
+                // 内容は変えていないので、最終更新の日時と更新者は元のまま
+                $copy->timestamps = false;
+                $copy->created_at = now();
+                $copy->updated_at = $r->updated_at;
+                $copy->save();
                 $copied++;
             }
         });
 
-        return response()->json(['copied' => $copied, 'source_week' => (string) \Illuminate\Support\Carbon::parse($sourceWeek)->toDateString()]);
+        return response()->json(['copied' => $copied, 'source_week' => $plan['source_week'], 'users' => count($plan['names'])]);
     }
 
     /** 印刷用ページ（team=all で全チーム、数字で1チーム）。A4縦。閲覧できるチームだけが対象 */

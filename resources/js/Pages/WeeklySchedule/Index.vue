@@ -11,6 +11,8 @@ const props = defineProps({
     teams: { type: Array, default: () => [] },
     table: { type: Object, default: null },
     week: { type: Object, required: true },
+    // 「前週からコピー」の対象（サーバーが同じ規則で計算した、どの週から・誰の分が入るか）
+    copy: { type: Object, default: () => ({ source_week: null, names: [] }) },
 });
 
 const { showToast } = useToasts();
@@ -74,9 +76,16 @@ function openPrint(team) {
 // ---- 前週からコピー ----
 const copying = ref(false);
 async function copyPrevious() {
-    const msg = hasRows.value
-        ? '前週の行のうち、この週にまだ無いものを追加します（備考もコピーされます）。よろしいですか？'
-        : '前週の内容をこの週にコピーします（備考もコピーされます）。よろしいですか？';
+    const names = props.copy?.names ?? [];
+    if (!props.copy?.source_week || names.length === 0) {
+        showToast('コピーできる未入力の担当者がいません。', 'info');
+        return;
+    }
+    const msg =
+        `${fmt(props.week.start)} 〜 の週で、まだ予定が入力されていない ${names.length}人 に、` +
+        `${fmt(props.copy.source_week)} 〜 の週の内容をコピーします。\n\n` +
+        `対象: ${names.join('、')}\n\n` +
+        '・すでに入力済みの人の予定は、変わりません。\n・備考もコピーされます。\n\nコピーしますか？';
     if (!window.confirm(msg)) return;
     copying.value = true;
     try {
@@ -84,8 +93,8 @@ async function copyPrevious() {
         if (data.source_week === null) {
             showToast('コピーできる前週のデータがありません。', 'info');
         } else {
-            showToast(data.copied > 0 ? `${data.copied}件をコピーしました。` : 'コピーする行はありませんでした（登録済み、または編集権限のない行のみ）。', data.copied > 0 ? 'success' : 'info');
-            router.reload({ only: ['table'] });
+            showToast(data.copied > 0 ? `${data.users}人・${data.copied}件をコピーしました。` : 'コピーする行はありませんでした（すでに入力済みか、前週に行がありません）。', data.copied > 0 ? 'success' : 'info');
+            router.reload({ only: ['table', 'copy'] });
         }
     } catch (e) {
         showToast(e.response?.data?.message || 'コピーに失敗しました。', 'error');
@@ -237,7 +246,7 @@ onBeforeUnmount(destroySortables);
                         全チームを印刷プレビュー
                     </button>
                     <button
-                        v-if="canEditAny"
+                        v-if="canEditAny && copy.names.length > 0"
                         type="button"
                         class="rounded-md border px-4 py-1.5 text-sm font-medium disabled:opacity-50"
                         :class="hasRows ? 'border-gray-300 text-gray-700 hover:bg-gray-50' : 'border-amber-400 bg-amber-50 text-amber-800 hover:bg-amber-100'"
