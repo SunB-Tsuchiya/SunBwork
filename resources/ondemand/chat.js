@@ -5,7 +5,7 @@
   const KEY = "odChat:" + model.pid;   // 会話は案ごと
   const state = JSON.parse(sessionStorage.getItem(KEY) || "null") || { open: false, answers: [], snaps: [] };
   const store = () => sessionStorage.setItem(KEY, JSON.stringify(state));
-  let sug = { basis: "", items: {}, past: [] }, sugClient = null;
+  let past = [], pastKey = null;
   const aliases = { words: {}, learned: {} };
   let asked = null;          // 打った言葉への返事 {text, message, options}
   let chosen = new Set();    // 複数選択で選んでいる項目
@@ -50,29 +50,24 @@
     return rows.map((_, i) => [sec, i]);
   }
 
-  // 項目の続きの欄(判型・色数・部品名・宛先)。選べるものがある欄だけ聞く
+  // 項目の続きの欄(判型・部品名・仕様)。選べるものがある欄だけ聞く
   function followSteps(sec, name) {
-    const works = OD.works.filter(w => w[0] === name);
     const uniq = list => [...new Set(list.filter(Boolean))];
     const rows = () => rowsNamed(sec, name);
-    const size = () => rows()[0]?.[0].size || "";
-    const fields = isShipping(sec)
-      ? [["dest", "宛先", () => OD.destinations[name] || [], 1]]
-      : [["size", "判型", () => uniq(works.map(w => w[1])), 2],
-        ["colors", "色数", () => uniq(works.filter(w => !size() || w[1] === size()).map(w => w[2]).filter(x => x !== "0")), 2]];
-    fields.push(["part", "部品名", () => OD.parts[name] || [], 1]);
-    const enough = { size: uniq(works.map(w => w[1])).length, colors: uniq(works.map(w => w[2]).filter(x => x !== "0")).length,
-      part: (OD.parts[name] || []).length, dest: (OD.destinations[name] || []).length };
-    return fields.filter(([key, , , min]) => enough[key] >= min).map(([key, label, choices]) => {
-      const now = () => uniq(rows().map(([r]) => r[key]));
-      return { id: `${key}:${sec}:${name}`, kind: "item", free: key === "dest" || key === "part", title: `${name}の${label}`, q: `${name}の${label}は？`,
+    const fields = [];
+    const sizes = uniq(OD.works.filter(w => w[0] === name).map(w => w[1])).filter(x => x !== "-");
+    if (showsSize(sec) && sizes.length > 1) fields.push(["size", "判型", () => sizes]);
+    if (sec.includes("出力") && (OD.parts[name] || []).length) fields.push(["part", "部品名", () => OD.parts[name]]);
+    if (specLabel(sec, name)) fields.push(["spec", specLabel(sec, name), () => hints.specs[name] || []]);
+    return fields.map(([key, label, choices]) => {
+      const now = () => uniq(rows().map(([r]) => r[key])).filter(x => x !== "-");
+      const free = key !== "size";
+      return { id: `${key}:${sec}:${name}`, kind: "item", free, title: `${name}の${label}`, q: `${name}の${label}は？`,
+        help: key === "spec" ? "この得意先の過去の内容を出しています。なければ打ってください。" : "",
         options: () => [...(now().length ? [opt(`いまのまま(${now().join("・")})`, "keep")] : []), ...choices().slice(0, 8).map(x => opt(x))],
         more: choices,
         apply: v => rows().map(([r, i]) => {
-          if (v && v !== "keep") {
-            r[key] = String(v);
-            if (key === "size") r.colors = works.find(w => w[1] === v)?.[2] || "";
-          }
+          if (v && v !== "keep") r[key] = String(v);
           return [sec, i];
         }) };
     });
@@ -82,13 +77,16 @@
   // kind は打った言葉の解釈のしかた
   function steps() {
     const list = [
-      { id: "client", kind: "client", free: true, title: "得意先", q: "得意先はどちらですか？", help: "下の欄に打つか、選んでください。",
-        options: () => OD.clients.slice(0, 6).map(c => opt(c)), more: () => OD.clients, apply: head("client") },
-      { id: "title", kind: "text", title: "品名", q: "品名は何ですか？", help: "下の欄に入力してください。", options: () => [], apply: head("title") },
+      { id: "client", kind: "client", free: true, title: "得意先", q: "得意先はどちらですか？", help: "打ち始めると候補が出ます。下から選ぶこともできます。",
+        suggest: () => OD.clients, options: () => OD.clients.slice(0, 6).map(x => opt(x)), more: () => OD.clients, apply: head("client") },
+      { id: "title", kind: "text", title: "案件名", q: "案件名(品名)は何ですか？", help: "打ち始めると、この得意先の過去の案件名が出ます。",
+        suggest: () => [...new Set(past.map(x => x.title))], options: () => [], apply: head("title") },
     ];
-    if (value("client") && (sug.past.length || state.answers.some(a => a.id === "base"))) {
-      list.push({ id: "base", kind: "base", title: "元にする仕事", q: "過去の仕事を元にしますか？", help: "項目と台数が入ります。単価は直近の実績で引き直します。",
-        options: () => [...sug.past.slice(0, 6).map(x => opt(pastLabel(x), x.id, `当時の合計 ${comma(x.total)}円 / ${x.rows}行`)), opt("元にしない", "")],
+    if (value("client") && (past.length || state.answers.some(a => a.id === "base"))) {
+      const same = past.filter(x => x.match).length;
+      list.push({ id: "base", kind: "base", title: "過去の案件", q: "過去の案件候補を使いますか？",
+        help: same ? "案件名が近いものを上に出しています。使うと項目と数量が入り、単価は直近の実績で引き直します。" : "案件名が近いものはありません。この得意先の新しい順です。",
+        options: () => [...past.slice(0, 6).map(x => opt(pastLabel(x), x.id, `${x.match ? "案件名が近い / " : ""}当時の合計 ${comma(x.total)}円 / ${x.rows}行`)), opt("使わない", "")],
         apply: applyBase });
     }
     list.push(
@@ -99,17 +97,20 @@
       { id: "color", kind: "color", title: "色", q: "色数は？", help: "表／裏の色数です。片面は裏が0cです。",
         options: () => COLOR_SETS.map(([label, f, b]) => opt(label, [f, b])), apply: v => { model.color = v ? `${v[0]}c／${v[1]}c` : ""; return ["head"]; } },
     );
-    const share = name => sug.items[name] || 0;
-    const top = s => Math.max(0, ...s.items.map(share));
-    list.push({ id: "cats", kind: "item", title: "区分", q: "どの区分がありますか？(いくつでも)", help: "選んで「次へ」を押します。", multi: true,
-      preset: () => secKeys(model).filter(k => k !== BLANK).map(k => k.slice(PREFIX.length)),
-      options: () => OD.sections.map(s => opt(shortName(s.label), s.label, top(s) ? percent(top(s)) : "")), apply: v => applyCats(v || []) });
+    const share = name => hints.items[name] || 0;
+    const top = s => Math.max(0, ...Object.entries(hints.categories).filter(([category]) => keyForCategory(category) === secKey(s.label)).map(([, p]) => p));
+    // 過去の案件を使わないときは、半分以上の受注に入っていたものを最初から選んでおく
+    list.push({ id: "cats", kind: "item", title: "区分", q: "どの区分がありますか？(いくつでも)", help: `${hints.basis}よく入る区分は選んであります。`, multi: true,
+      preset: () => { const keys = secKeys(model).filter(k => k !== BLANK); return keys.length ? keys.map(k => k.slice(PREFIX.length)) : OD.sections.filter(s => top(s) >= 0.5).map(s => s.label); },
+      options: () => [...OD.sections].sort((a, b) => top(b) - top(a)).map(s => opt(shortName(s.label), s.label, top(s) ? percent(top(s)) : "")), apply: v => applyCats(v || []) });
     const cats = OD.sections.filter(s => (value("cats") || []).includes(s.label));
     for (const s of cats) {
       const sec = secKey(s.label);
-      list.push({ id: "items:" + sec, kind: "item", title: shortName(s.label), q: `「${shortName(s.label)}」はどれがありますか？(いくつでも)`, help: `選んで「次へ」を押します。${sug.basis}`, multi: true,
-        preset: () => [...new Set((model[sec] || []).map(r => r.name).filter(Boolean))],
-        options: () => s.items.filter(n => share(n) > 0).sort((a, b) => share(b) - share(a)).slice(0, 8).map(n => opt(n, n, percent(share(n)))),
+      // 出力は、上で答えた色と同じ項目を先に出す
+      const color = () => sec.includes("出力") && model.color ? name => name.startsWith(model.color.replace("／", "/")) : () => false;
+      list.push({ id: "items:" + sec, kind: "item", title: shortName(s.label), q: `「${shortName(s.label)}」はどれがありますか？(いくつでも)`, help: `選んで「次へ」を押します。${hints.basis}`, multi: true,
+        preset: () => { const names = [...new Set((model[sec] || []).map(r => r.name).filter(Boolean))]; return names.length || value("base") ? names : s.items.filter(n => share(n) >= 0.5); },
+        options: () => { const hit = color(); return s.items.filter(n => share(n) > 0 || hit(n)).sort((a, b) => hit(b) - hit(a) || share(b) - share(a)).slice(0, 8).map(n => opt(n, n, share(n) ? percent(share(n)) : "")); },
         more: () => s.items, apply: v => applyItems(sec, v || []) });
     }
     for (const s of cats) {
@@ -194,15 +195,12 @@
   }
 
   async function suggest() {
-    const client = model.client || "";
-    if (client === sugClient) return;
-    const query = "?client=" + encodeURIComponent(client);
-    const [items, past] = await Promise.all([
-      (await fetch("api/suggest" + query)).json(),
-      client ? (await fetch("api/similar" + query)).json() : [],
-    ]);
-    sug = { ...items, past };
-    sugClient = client;
+    await loadHints();
+    const key = JSON.stringify([model.client || "", model.title || ""]);
+    if (key === pastKey) return;
+    past = model.client ? await (await fetch("api/similar?" + new URLSearchParams({ client: model.client, title: model.title || "" }))).json() : [];
+    pastKey = key;
+    render();
   }
 
   const learn = () => {};   // 言い換えの記憶は、まだ持たない
@@ -340,6 +338,11 @@
       log.append(done);
     }
     entry.hidden = !step;
+    const names = el("datalist");
+    names.id = "chatNames";
+    names.append(...(step?.suggest?.() || []).map(x => Object.assign(el("option"), { value: x })));
+    log.append(names);
+    input.setAttribute("list", "chatNames");
     back.disabled = !state.answers.length;
     log.scrollTop = log.scrollHeight;
   }

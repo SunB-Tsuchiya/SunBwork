@@ -8,6 +8,7 @@ use App\Models\Ondemand\OndemandHistoryLine;
 use App\Models\Ondemand\OndemandSheet;
 use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
+use App\Services\Ondemand\SeriesKey;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -63,8 +64,8 @@ class SheetController extends Controller
     private function options(int $companyId): array
     {
         $works = OndemandHistoryLine::query()->active($companyId)->toBase()->whereNotNull('item_name')
-            ->selectRaw('category, item_name, format_size, color_count, COUNT(*) as n')
-            ->groupBy('category', 'item_name', 'format_size', 'color_count')
+            ->selectRaw('category, item_name, format_size, COUNT(*) as n')
+            ->groupBy('category', 'item_name', 'format_size')
             ->orderByDesc('n')->get();
 
         $top = $works->filter(fn ($w) => (string) $w->category !== '')
@@ -85,17 +86,6 @@ class SheetController extends Controller
                 $parts[$row->item_name][] = (string) $row->part_name;
             });
 
-        // 出荷の項目は、過去の備考を宛先の候補にする(専用の列がないため)
-        $destinations = [];
-        OndemandHistoryLine::query()->active($companyId)->toBase()->where('category', 'like', '%出荷%')
-            ->whereNotNull('item_name')->whereNotNull('remarks')
-            ->selectRaw('item_name, remarks, COUNT(*) as n')->groupBy('item_name', 'remarks')->orderByDesc('n')->get()
-            ->each(function ($row) use (&$destinations) {
-                if (count($destinations[$row->item_name] ?? []) < 30) {
-                    $destinations[$row->item_name][] = (string) $row->remarks;
-                }
-            });
-
         return [
             'company' => self::COMPANY,
             'sections' => array_values(array_filter(array_map(
@@ -103,34 +93,59 @@ class SheetController extends Controller
                 array_keys($sections), $sections
             ), fn ($s) => $s['items'] !== [])),
             'categoryOf' => (object) $categoryOf,
-            'works' => $works->map(fn ($w) => [
-                (string) $w->item_name, (string) $w->format_size,
-                $w->color_count === null ? '' : (string) (float) $w->color_count, (int) $w->n,
-            ])->values(),
+            'works' => $works->map(fn ($w) => [(string) $w->item_name, (string) $w->format_size, (int) $w->n])->values(),
             'parts' => (object) $parts,
-            'destinations' => (object) $destinations,
+            // 得意先の候補は、過去の実績(正本)だけから出す
             'clients' => array_column($this->catalog->clients($companyId), 'name'),
         ];
     }
 
-    /** 得意先の過去の受注で、各項目が使われた割合(会話の選択肢の並びに使う) */
+    /**
+     * 得意先の過去の受注から、よく入る区分・項目と、仕様(備考)の候補を返す。
+     * 案件名が近い受注があれば、割合はその受注だけで数える。
+     */
     public function suggest(Request $request)
     {
         $companyId = $this->ondemandCompanyId($request->user());
         $names = $this->clientNames($companyId, (string) $request->query('client', ''));
-        $lines = fn () => OndemandHistoryLine::query()->active($companyId)->toBase()
-            ->when($names !== [], fn ($q) => $q->whereIn('client_name', $names));
-        $order = 'CONCAT(source_year, \'|\', '.self::ORDER_KEY.')';
-        $total = (int) $lines()->selectRaw("COUNT(DISTINCT {$order}) as n")->value('n');
+        $title = mb_substr((string) $request->query('title', ''), 0, 200);
 
-        $items = $total === 0 ? [] : $lines()->whereNotNull('item_name')
-            ->selectRaw("item_name, COUNT(DISTINCT {$order}) as n")->groupBy('item_name')->get()
-            ->mapWithKeys(fn ($r) => [$r->item_name => round($r->n / $total, 4)])->all();
+        $lines = OndemandHistoryLine::query()->active($companyId)->toBase()
+            ->when($names !== [], fn ($q) => $q->whereIn('client_name', $names))
+            ->whereNotNull('item_name')
+            ->selectRaw('source_year, '.self::ORDER_KEY.' as order_key, product_name, category, item_name, remarks')
+            ->orderByDesc('plate_date')->get();
+
+        $orders = $lines->groupBy(fn ($l) => $l->source_year.'|'.$l->order_key);
+        $near = $names === [] ? collect() : $orders->filter(fn ($list) => $this->sameJob($title, (string) $list->first()->product_name));
+        $target = $near->isNotEmpty() ? $near : $orders;
+        $total = $target->count();
+        $share = fn (string $column) => (object) $target->flatMap(fn ($list) => $list->pluck($column)->unique())
+            ->filter()->countBy()->map(fn ($n) => round($n / $total, 4))->all();
+
+        // 仕様の候補は、この得意先の過去の内容だけ(ほかの得意先の内容は出さない)
+        $specs = $names === [] ? [] : $lines->filter(fn ($l) => (string) $l->remarks !== '')->groupBy('item_name')
+            ->map(fn ($list) => $list->pluck('remarks')->countBy()->sortDesc()->keys()->take(15)->map(fn ($v) => (string) $v)->all())->all();
 
         return response()->json([
-            'basis' => $names !== [] ? "この得意先の過去{$total}件の受注から多い順に出しています。" : "全部の受注{$total}件から多い順に出しています。",
-            'items' => (object) $items,
+            'basis' => match (true) {
+                $near->isNotEmpty() => "案件名が近い過去{$total}件の受注から出しています。",
+                $names !== [] => "この得意先の過去{$total}件の受注から出しています。",
+                default => "全部の受注{$total}件から出しています。",
+            },
+            'categories' => $share('category'),
+            'items' => $share('item_name'),
+            'specs' => (object) $specs,
         ]);
+    }
+
+    /** 案件名が近いか(年・季節・回数の表記を除いて、一方がもう一方を含む) */
+    private function sameJob(string $title, string $product): bool
+    {
+        $a = SeriesKey::product($title, 'case');
+        $b = SeriesKey::product($product, 'case');
+
+        return mb_strlen($a) >= 2 && mb_strlen($b) >= 2 && (str_contains($a, $b) || str_contains($b, $a));
     }
 
     public function prices(Request $request)
@@ -159,7 +174,7 @@ class SheetController extends Controller
     private function row(array $row): array
     {
         return array_map(fn ($v) => is_scalar($v) ? mb_substr((string) $v, 0, 500) : '',
-            array_intersect_key($row, array_flip(['category', 'item_name', 'part_name', 'format_size', 'color_count'])));
+            array_intersect_key($row, array_flip(['category', 'item_name', 'part_name', 'format_size'])));
     }
 
     /** 得意先名の表記ゆれ(全角・半角など)をまとめる。過去にない名前は空 */
@@ -182,7 +197,7 @@ class SheetController extends Controller
                 .'SUM(line_amount) as total, COUNT(*) as line_count')
             ->groupByRaw('source_year, '.self::ORDER_KEY)
             ->havingRaw('SUM(line_amount) > 0')
-            ->orderByDesc('date')->orderByDesc('ref')->limit(50);
+            ->orderByDesc('date')->orderByDesc('ref');
         if ($text('client') !== '') {
             $query->whereIn('client_name', $names);
         }
@@ -193,10 +208,13 @@ class SheetController extends Controller
             $query->havingRaw('SUM(format_size = ?) > 0', [$text('size')]);
         }
 
+        $title = $text('title');
+
         return response()->json($query->get()->map(fn ($o) => [
             'id' => (int) $o->ref, 'date' => substr((string) $o->date, 0, 10), 'client' => (string) $o->client,
             'title' => (string) $o->product, 'total' => (float) $o->total, 'rows' => (int) $o->line_count,
-        ]));
+            'match' => $title !== '' && $this->sameJob($title, (string) $o->product),
+        ])->sortByDesc('match')->take(50)->values());
     }
 
     public function past(Request $request, int $id)

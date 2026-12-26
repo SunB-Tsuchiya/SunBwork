@@ -166,7 +166,7 @@
 <div class="work">
 <div class="paper" id="paper"></div>
 <div class="hint">
-  区分を選び、項目を選ぶと、続きの欄(判型・色数・部品名・宛先)が出て、直近の単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
+  区分を選び、項目を選ぶと、続きの欄(機械や斤量・判型・部品名・宛先や仕様)が出て、直近の単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
   一覧にないものは「手入力…」を選びます。PDFにするときは、印刷画面の送信先で「PDFに保存」を選び、用紙はA4縦、「ヘッダーとフッター」はオフにしてください。
 </div>
 </div>
@@ -189,6 +189,43 @@ const sectionOf = key => OD.sections.find(s => secKey(s.label) === key) || { lab
 // 画面に出す区分名は、頭の「オンデマンド」を省く
 const shortName = label => label.replace(/^(ｵﾝﾃﾞﾏﾝﾄﾞ|オンデマンド)/, "") || label;
 const isShipping = sec => sec.includes("出荷");
+const showsSize = sec => !/出荷|ロジ|制作/.test(sec);
+const NONE = "指定なし";
+// 仕様の欄(過去の備考を候補にする)の名前。ない区分は空
+const specLabel = (sec, name) => isShipping(sec) ? "宛先・方法" : sec.includes("加工") ? "仕様" : sec.includes("ロジ") ? "内容" : /指定/.test(name || "") ? "紙の名前" : "";
+// 項目名を、順に選ぶ2段に分ける。出力は「色と面 → 機械」、用紙は「紙の種類 → 斤量」
+function levels(sec, name) {
+  let m;
+  if (sec.includes("出力") && (m = name.match(/^(\dc\/\dc)\s*[（(](.+?)[）)](.*)$/))) return [m[1], m[2] + m[3]];
+  if (sec.includes("用紙")) {
+    if ((m = name.match(/^常備紙／(.+?)〈(.+?)〉/))) return [m[1], m[2]];
+    if ((m = name.match(/^名刺常備紙／(.+)$/))) return ["名刺用紙", m[1]];
+    if ((m = name.match(/^色上質〈(.+?)〉\s*(.*)$/))) return ["色上質", `${m[1]} ${m[2]}`.trim()];
+  }
+  return [name, ""];
+}
+// 1段目ごとの、2段目と項目名
+function groupsOf(sec) {
+  const groups = new Map();
+  for (const name of sectionOf(sec).items) {
+    const [a, b] = levels(sec, name);
+    const list = groups.get(a) || [];
+    const label = b || NONE;
+    list.push({ label: list.some(x => x.label === label) ? name : label, name });
+    groups.set(a, list);
+  }
+  return groups;
+}
+// 得意先と案件名に合わせた手がかり(よく使う区分・項目、過去の仕様)
+let hints = { basis: "", items: {}, categories: {}, specs: {} }, hintsKey = null;
+async function loadHints() {
+  const key = JSON.stringify([model.client || "", model.title || ""]);
+  if (key !== hintsKey) {
+    hintsKey = key;
+    hints = await (await fetch("api/suggest?" + new URLSearchParams({ client: model.client || "", title: model.title || "" }))).json();
+  }
+  return hints;
+}
 // 過去の行の分類が、どの区分に入るか
 const keyForCategory = category => secKey(OD.sections.some(s => s.label === category) ? category : "その他");
 const $ = s => document.querySelector(s);
@@ -393,12 +430,12 @@ function openSimilar() {
 function draftRows(past) {
   const out = {};
   for (const x of past.lines) {
-    const row = { name: x.name, part: x.part, size: x.size, colors: x.colors, qty: x.qty, note: x.note,
+    const row = { name: x.name, part: x.part, size: x.size, qty: x.qty, note: x.note,
       past: `当時の単価 ${comma(x.price)}(${past.date})` };
     if (!x.amount) Object.assign(row, { over: "0", past: row.past + " 当時の金額は0" });
     (out[keyForCategory(x.category)] ||= []).push(row);
   }
-  for (const [key, list] of Object.entries(out)) if (isShipping(key)) for (const r of list) { r.dest = r.note; r.note = ""; }
+  for (const [key, list] of Object.entries(out)) for (const r of list) if (specLabel(key, r.name)) { r.spec = r.note; r.note = ""; }
   return out;
 }
 const draftNotice = past => `${past.date}の「${past.title}」を下書きにしました。内容と台数を確認してください。`;
@@ -484,7 +521,7 @@ async function showSaved() {
 
 // ---- 単価の引き当て ----
 const SOURCE = { job: "同じ案件", client: "この得意先", all: "全部の得意先" };
-const requestFor = r => ({ category: OD.categoryOf[r.name] || "", item_name: r.name, part_name: r.part || "", format_size: r.size || "", color_count: num(r.colors) });
+const requestFor = r => ({ category: OD.categoryOf[r.name] || "", item_name: r.name, part_name: r.part || "", format_size: r.size || "" });
 const signature = req => JSON.stringify([req, model.client, model.asof]);
 let timer, seq = 0;
 function lookup() { clearTimeout(timer); timer = setTimeout(fetchPrices, 250); }
@@ -532,7 +569,7 @@ function field(obj, key, cls = "", after = () => {}, type = "text") {
   return i;
 }
 // 一覧から選ぶ欄。「手入力…」を選ぶと自由入力に切り替わる
-function pick(obj, key, list, cls, after, isNum, hint = "") {
+function pick(obj, key, list, cls, after, isNum, hint = "", label = x => x) {
   const box = el("span", "flex " + cls);
   const draw = focus => {
     const v = obj[key] ?? "";
@@ -548,10 +585,9 @@ function pick(obj, key, list, cls, after, isNum, hint = "") {
       return;
     }
     const s = el("select", isNum ? "d" : "");
-    for (const x of ["", ...list, MANUAL]) s.append(el("option", "", x));
-    s.options[0].value = "";
+    for (const x of ["", ...list, MANUAL]) { const o = el("option", "", x === MANUAL ? x : label(x)); o.value = x; s.append(o); }
     s.options[0].textContent = hint && `${hint}▼`;
-    s.classList.toggle("empty", !v);
+    s.classList.toggle("empty", !v || v === "-" || v === NONE);
     s.value = v;
     s.onchange = () => {
       if (s.value === MANUAL) { obj["free_" + key] = true; obj[key] = ""; draw(true); }
@@ -619,32 +655,47 @@ function table(widths) {
 }
 
 // ---- 区分ごとの行の欄 ----
-// 項目の実績(多い順)。[項目, 判型, 色数, 件数]
+// 項目の実績(多い順)。[項目, 判型, 件数]
 const worksOf = name => OD.works.filter(w => w[0] === name);
-// 項目を選んだら、よく使う判型・色数を入れる(見積書のサイズと同じ実績があれば優先)
+// 項目を選んだら、よく使う判型を入れる(見積書のサイズと同じ実績があれば優先)
 function fillWork(r) {
   const list = worksOf(r.name);
-  const hit = list.find(w => w[1] === model.size) || list[0];
-  r.size = hit?.[1] || "";
-  r.colors = hit?.[2] || "";
+  r.size = (list.find(w => w[1] === model.size) || list[0])?.[1] || "";
   r.part = "";
-  r.dest = "";
+  r.spec = "";
 }
 // 前を選ぶと、それに合う次の欄が出る
 function cellsFor(sec, r) {
   const again = () => { render(); lookup(); };
   const chain = el("div", "chain");
-  chain.append(pick(r, "name", sectionOf(sec).items, "", () => { fillWork(r); again(); }, false, "項目"));
+  const groups = groupsOf(sec);
   if (r.name) {
-    const works = worksOf(r.name);
-    if (isShipping(sec)) chain.append(pick(r, "dest", OD.destinations[r.name] || [], "", again, false, "宛先"));
-    else {
-      const sizes = [...new Set(works.map(w => w[1]).filter(Boolean))];
-      if (sizes.length || r.size) chain.append(pick(r, "size", sizes, "", again, false, "判型"));
-      const colors = [...new Set(works.filter(w => !r.size || w[1] === r.size).map(w => w[2]).filter(c => c && c !== "0"))];
-      if (colors.length || num(r.colors)) chain.append(flex(pick(r, "colors", colors, "", again, true, "色数"), unit(num(r.colors) ? "c" : "")));
+    const [a] = levels(sec, r.name);
+    r.l1 = groups.has(a) ? a : r.name;
+    r.l2 = groups.get(a)?.find(x => x.name === r.name)?.label || "";
+  }
+  const setName = name => { if (name !== r.name) { r.name = name; fillWork(r); } };
+  chain.append(pick(r, "l1", [...groups.keys()], "", () => {
+    const list = groups.get(r.l1);
+    r.l2 = "";
+    setName(!list ? r.l1 || "" : list.length === 1 ? list[0].name : "");
+    again();
+  }, false, "項目"));
+  const list = groups.get(r.l1) || [];
+  if (list.length > 1) {
+    chain.append(pick(r, "l2", list.map(x => x.label), "", () => {
+      setName(list.find(x => x.label === r.l2)?.name || r.l2 || "");
+      again();
+    }, false, sec.includes("出力") ? "機械" : "斤量"));
+  }
+  if (r.name) {
+    if (showsSize(sec)) {
+      const sizes = [...new Set(worksOf(r.name).map(w => w[1]).filter(Boolean))];
+      if (sizes.some(x => x !== "-")) chain.append(pick(r, "size", sizes, "", again, false, "判型", x => x === "-" ? NONE : x));
     }
-    if ((OD.parts[r.name] || []).length || r.part) chain.append(pick(r, "part", OD.parts[r.name] || [], "", again, false, "部品名"));
+    if (sec.includes("出力") && ((OD.parts[r.name] || []).length || r.part)) chain.append(pick(r, "part", OD.parts[r.name] || [], "", again, false, "部品名"));
+    const spec = specLabel(sec, r.name);
+    if (spec) chain.append(pick(r, "spec", hints.specs[r.name] || [], "", again, false, spec));
   }
   const qty = field(r, "qty", "n");
   qty.title = "台数(数量)";
@@ -663,7 +714,7 @@ function categoryPick(sec) {
   s.value = sec;
   s.classList.toggle("empty", sec === BLANK);
   s.onchange = () => {
-    if (model[sec].some(r => r.name) && !confirm("この区分の行を消します。よいですか?")) { s.value = sec; return; }
+    if (model[sec].some(r => r.name || r.l1) && !confirm("この区分の行を消します。よいですか?")) { s.value = sec; return; }
     delete model[sec];
     if (s.value !== "remove") model[s.value] = [{}];
     if (!secKeys(model).length) model[BLANK] = [{}];
@@ -723,9 +774,11 @@ function render() {
   const row = (label, ...tds) => { const tr = el("tr"); tr.append(td(label, "lab"), ...tds); ht.append(tr); return tr; };
   const client = field(model, "client");
   client.setAttribute("list", "clients");
-  client.onchange = () => lookup();
+  client.onchange = async () => { lookup(); await loadHints(); render(); };
   row("得意先", td(flex(client, unit("様")), "", 3));
-  row("品名", td(field(model, "title"), "", 3));
+  const subject = field(model, "title");
+  subject.onchange = async () => { await loadHints(); render(); };
+  row("品名", td(subject, "", 3));
   row("サイズ", td(sizePick(model, "size", () => {})), td("色数", "lab"), td(pick(model, "color", INKS, "grow", () => {})));
   row("部数", td(flex(pick(model, "copies", QTYS, "grow", () => { applyCopies(); render(); }, true), unit("部")), "", 3));
   const company = el("div", "company");
@@ -817,6 +870,7 @@ $("#refresh").onclick = () => {
     const res = await fetch("api/past/" + encodeURIComponent(past));
     if (res.ok) return useDraft(await res.json());
   }
+  await loadHints();
   render();
   lookup();
   window.sheetReady = true;

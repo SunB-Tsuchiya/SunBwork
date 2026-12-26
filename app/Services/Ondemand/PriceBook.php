@@ -13,7 +13,7 @@ class PriceBook
     private const RECENT = 5;
 
     /**
-     * @param  array<int, array<string, mixed>>  $rows  category, item_name, part_name, format_size, color_count
+     * @param  array<int, array<string, mixed>>  $rows  category, item_name, part_name, format_size
      * @param  array<int, string>  $clientNames  得意先の表記(取り込んだ明細のとおり)
      * @param  array<int, string>  $jobKeys  案件の受注("年|受注No")
      * @param  string|null  $asOf  この日より前の実績だけを使う(Y-m-d)
@@ -92,9 +92,7 @@ class PriceBook
 
     private function workKey(array $line): string
     {
-        return implode('|', [
-            $line['category'] ?? '', $line['item_name'] ?? '', $line['format_size'] ?? '',
-            (float) ($line['color_count'] ?? 0),
-        ]);
+        // 色数は使わない。色は項目名に含まれ、色数の列は未入力(0)や食い違いがあるため
+        return implode('|', [$line['category'] ?? '', $line['item_name'] ?? '', $line['format_size'] ?? '']);
     }
 }

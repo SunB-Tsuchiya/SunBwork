@@ -77,6 +77,19 @@ class SheetTest extends TestCase
             ->assertOk()->assertJsonPath('items.架空項目</script>', 1);
     }
 
+    public function test_色数が違っても単価を引き_得意先は表記ゆれをまとめ_案件名が近い受注で数える(): void
+    {
+        $user = $this->user($this->company, 'ondemand');
+
+        $this->actingAs($user)->postJson(route('ondemand.api.prices'), ['rows' => [
+            ['category' => '架空分類', 'item_name' => '架空項目</script>', 'format_size' => 'A4', 'color_count' => 0],
+        ]])->assertOk()->assertJsonPath('0.price', 45);
+        $this->actingAs($user)->getJson(route('ondemand.api.suggest', ['client' => '架空商事', 'title' => '2027年 架空冊子']))
+            ->assertOk()->assertJsonPath('categories.架空分類', 1)->assertJsonPath('basis', '案件名が近い過去1件の受注から出しています。');
+        $this->actingAs($user)->getJson(route('ondemand.api.similar', ['client' => '架空商事', 'title' => '架空冊子']))
+            ->assertOk()->assertJsonPath('0.match', true);
+    }
+
     public function test_保存して開き_削除できる_別の会社には見えない(): void
     {
         $user = $this->user($this->company, 'ondemand');
