@@ -840,6 +840,14 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             Route::post('api/learn', 'learn')->name('learn');
             Route::post('api/prices', 'prices')->name('prices');
             Route::post('api/basis', 'basis')->name('basis');
+            Route::get('api/hikes', 'hikes')->name('hikes');
+            Route::post('api/hikes', 'saveHikes')->name('hikes.save');
+            Route::get('api/saved', 'savedList')->name('saved.index');
+            Route::get('api/saved/{id}', 'savedShow')->name('saved.show');
+            Route::post('api/save', 'save')->name('saved.save');
+            Route::post('api/delete', 'delete')->name('saved.delete');
+            Route::get('api/similar', 'similar')->name('similar');
+            Route::get('api/past/{id}', 'past')->whereNumber('id')->name('past');
         });
 
         // 会社管理

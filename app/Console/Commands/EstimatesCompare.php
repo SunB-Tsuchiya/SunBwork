@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Services\Estimates\KeyRules;
 use App\Services\Estimates\PriceHistory;
 use App\Services\Estimates\PriceLookup;
+use App\Services\Estimates\SimilarJobs;
 use Illuminate\Console\Command;
 
 // Python版の結果(標準入力のJSON。1行に1条件)と、PHP版の結果を比べる。件数だけを表示し、金額や品名は出さない。
@@ -15,21 +16,28 @@ class EstimatesCompare extends Command
 
     protected $description = '単価の引き当てが Python 版と同じかを確かめる';
 
-    private const LABELS = ['rules' => 'キーを作る決まり', 'lookup' => '価格履歴', 'unit' => '1行分の単価', 'basis' => '単価の根拠'];
+    private const LABELS = ['rules' => 'キーを作る決まり', 'lookup' => '価格履歴', 'unit' => '1行分の単価', 'basis' => '単価の根拠', 'similar' => '似た仕事の検索', 'past' => '似た仕事の下書き', 'spec' => '用紙の規格の読み取り'];
 
     public function handle(): int
     {
         $history = new PriceHistory;
         $total = $bad = [];
+        $jobs = null; // 似た仕事の比較で、最初に使うときに読み込む
         while (($line = fgets(STDIN)) !== false) {
             $case = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
             $type = $case['type'];
+            if ($type === 'similar' || $type === 'past') {
+                $jobs ??= SimilarJobs::load();
+            }
             $got = match ($type) {
                 'rules' => [
                     'bucket' => KeyRules::bucket($case['size']),
                     'classify' => KeyRules::classify($case['name']),
                     'band' => KeyRules::band((float) $case['qty']),
                 ],
+                'similar' => $jobs->search($case['size'], $case['copies'], $case['color'], $case['word']),
+                'past' => $jobs->detail($case['id']),
+                'spec' => KeyRules::paperSpec($case['remark']),
                 'lookup' => $history->lookup($case['keys'], $case['before'], $case['n'], $case['strategy']),
                 'unit' => (new PriceLookup($history, $case['hikes']))->unitPrice($case['row'], $case['size'], $case['before']),
                 'basis' => (new PriceLookup($history, $case['hikes']))->basis($case['row'], $case['size'], $case['before']),

@@ -64,6 +64,14 @@ class KeyRules
         return '0:判定できない';
     }
 
+    /** 用紙の「規格 厚み」の文字から [規格, 厚み]。読めなければ両方空。paper_stats.py の parse_spec と同じ */
+    public static function paperSpec(string $remark): array
+    {
+        $s = preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/u', '', str_replace('　', ' ', $remark));
+
+        return preg_match('/^(\S+?)\s*判?\s+([\d.]+)\s*(\S*)$/u', $s, $m) ? [$m[1], $m[2].$m[3]] : ['', ''];
+    }
+
     public static function band(float $quantity): ?string
     {
         foreach (self::BANDS as [$low, $high, $name]) {
