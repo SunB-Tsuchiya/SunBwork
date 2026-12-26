@@ -23,6 +23,8 @@ class SettlementTest extends TestCase
         $body = ['id' => $sheet->code, 'data' => ['order_number' => 'D-1', 'plate_date' => '2026-12-26', 'done' => true, 'rows' => [['name' => '架空項目', 'reason' => '値引き・丸め']]]];
 
         $page = fn (string $component) => fn ($p) => $p->component($component, false);
+        $this->actingAs($user)->get(route('ondemand.estimates.index'))->assertOk()
+            ->assertInertia(fn ($p) => $page('Ondemand/Estimates/Index')($p)->has('rows', 1));
         $this->actingAs($user)->get(route('ondemand.settlements.index'))->assertOk()
             ->assertInertia(fn ($p) => $page('Ondemand/Settlements/Index')($p)->has('rows', 1)->where('rows.0.status', ''));
         $this->actingAs($user)->get(route('ondemand.settlements.show', $sheet->code))->assertOk()
@@ -31,6 +33,9 @@ class SettlementTest extends TestCase
         $this->actingAs($user)->get(route('ondemand.settlements.show', $sheet->code))->assertOk()
             ->assertInertia(fn ($p) => $page('Ondemand/Settlements/Show')($p)->where('settlement.rows.0.reason', '値引き・丸め'));
         $this->assertTrue((bool) OndemandSettlement::firstOrFail()->confirmed);
+        // 精算が確定した見積は、見積もり一覧に出ない
+        $this->actingAs($user)->get(route('ondemand.estimates.index'))->assertOk()
+            ->assertInertia(fn ($p) => $page('Ondemand/Estimates/Index')($p)->has('rows', 0));
         $this->assertSame('{"plans":[{"freight":{}}],"active":0}', $sheet->fresh()->model);
         $this->actingAs($user)->getJson(route('ondemand.api.saved'))->assertJsonPath('0.settled', '確定');
         $this->actingAs($user)->postJson(route('ondemand.api.delete'), ['id' => $sheet->code])->assertStatus(409);

@@ -1923,6 +1923,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 
         // 精算
         Route::controller(\App\Http\Controllers\Ondemand\SettlementController::class)->group(function () {
+            Route::get('estimates', 'estimates')->name('estimates.index');
             Route::get('settlements', 'index')->name('settlements.index');
             Route::get('settlements/{code}', 'show')->where('code', '[0-9a-f\-]+')->name('settlements.show');
             Route::post('api/settlement', 'save')->name('api.settlement.save');

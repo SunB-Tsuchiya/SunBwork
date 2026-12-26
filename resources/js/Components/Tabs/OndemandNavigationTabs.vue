@@ -7,6 +7,7 @@ const page = usePage();
 const current = computed(() => {
     if (page.component === 'Ondemand/Dashboard') return 'dashboard';
     if (page.component === 'Ondemand/Board') return 'board';
+    if (page.component.startsWith('Ondemand/Estimates/')) return 'estimate_list';
     if (page.component.startsWith('Ondemand/Tickets/')) return 'tickets';
     if (page.component.startsWith('Ondemand/SalesReps/')) return 'sales_reps';
     return page.component.startsWith('Ondemand/Settlements/') ? 'settlements' : 'past';
@@ -14,7 +15,7 @@ const current = computed(() => {
 
 const topTabs = computed(() => [
     { key: 'dashboard', label: 'ダッシュボード', href: route('ondemand.dashboard') },
-    { key: 'estimates', label: '見積・精算', href: route('ondemand.settlements.index') },
+    { key: 'estimates', label: '見積・精算', href: route('ondemand.estimates.index') },
     { key: 'schedule', label: 'スケジュール', href: route('ondemand.board') },
 ]);
 const activeTop = computed(() => {
@@ -28,7 +29,8 @@ const children = computed(() => (activeTop.value === 'schedule' ? [
     { key: 'tickets', label: '伝票一覧', href: route('ondemand.tickets.index') },
     { key: 'sales_reps', label: '営業担当管理', href: route('ondemand.sales_reps.index') },
 ] : [
-    { key: 'sheet', label: '見積もり', href: route('ondemand.sheet'), newTab: true },
+    { key: 'estimate_list', label: '見積もり一覧', href: route('ondemand.estimates.index') },
+    { key: 'sheet', label: '見積もり作成', href: route('ondemand.sheet'), newTab: true },
     { key: 'settlements', label: '精算一覧', href: route('ondemand.settlements.index') },
     { key: 'past', label: '過去の案件（参考資料）', href: route('ondemand.clients.index') },
 ]));

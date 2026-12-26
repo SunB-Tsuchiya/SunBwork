@@ -17,6 +17,19 @@ class SettlementController extends Controller
     /** 保存した見積と、精算の進み具合の一覧 */
     public function index(Request $request)
     {
+        return Inertia::render('Ondemand/Settlements/Index', ['rows' => $this->rows($request)]);
+    }
+
+    /** 見積もり一覧。精算が確定したものは出さない */
+    public function estimates(Request $request)
+    {
+        return Inertia::render('Ondemand/Estimates/Index', [
+            'rows' => $this->rows($request)->where('status', '!=', '確定')->values(),
+        ]);
+    }
+
+    private function rows(Request $request)
+    {
         $companyId = $this->ondemandCompanyId($request->user());
         $settlements = OndemandSettlement::where('company_id', $companyId)->get(['sheet_id', 'confirmed', 'order_number'])->keyBy('sheet_id');
 
@@ -41,7 +54,7 @@ class SettlementController extends Controller
                 ];
             });
 
-        return Inertia::render('Ondemand/Settlements/Index', ['rows' => $rows]);
+        return $rows;
     }
 
     public function show(Request $request, string $code, SheetController $sheets)
