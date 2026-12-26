@@ -84,7 +84,7 @@ class BoardController extends Controller
 
     private function workers(int $companyId)
     {
-        $departments = Department::where('company_id', $companyId)->where('module', 'ondemand')->pluck('id');
+        $departments = Department::where('company_id', $companyId)->ondemand()->pluck('id');
 
         return User::whereIn('department_id', $departments)->where('is_ghost', false)->orderBy('name')->get(['id', 'name']);
     }

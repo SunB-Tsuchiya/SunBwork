@@ -54,7 +54,7 @@ class TicketController extends Controller
             $query->whereNotIn('status', [OndemandTicket::STATUS_DELIVERED, OndemandTicket::STATUS_DELETED]);
         }
 
-        $departments = Department::where('company_id', $companyId)->where('module', 'ondemand')->pluck('id');
+        $departments = Department::where('company_id', $companyId)->ondemand()->pluck('id');
 
         return inertia('Ondemand/Tickets/Index', [
             'tickets' => $query->get(),

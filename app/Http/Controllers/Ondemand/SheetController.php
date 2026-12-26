@@ -45,7 +45,7 @@ class SheetController extends Controller
             'user' => $user->load('department'),
             'departments' => Department::where('company_id', $companyId)->orderBy('sort_order')->get(['id', 'name']),
             // 在席ボードは、自分の部署がオンデマンドならそこ、違えばオンデマンドの部署を開く
-            'boardDepartmentId' => Department::where('company_id', $companyId)->where('module', 'ondemand')
+            'boardDepartmentId' => Department::where('company_id', $companyId)->ondemand()
                 ->orderByRaw('id = ? DESC', [(int) $user->department_id])->orderBy('id')->value('id'),
         ]);
     }

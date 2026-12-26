@@ -65,4 +65,15 @@ class Department extends Model
     {
         return $query->where('active', true);
     }
+
+    // オンデマンド部署かどうか。部署の種類が未設定でも、部署名で判定する(製版と同じ考え方)
+    public function isOndemand(): bool
+    {
+        return $this->module === 'ondemand' || $this->name === 'オンデマンド';
+    }
+
+    public function scopeOndemand($query)
+    {
+        return $query->where(fn ($sub) => $sub->where('module', 'ondemand')->orWhere('name', 'オンデマンド'));
+    }
 }

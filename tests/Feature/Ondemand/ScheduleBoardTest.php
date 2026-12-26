@@ -103,6 +103,19 @@ class ScheduleBoardTest extends TestCase
             ->assertInertia(fn ($p) => $p->component('Ondemand/Dashboard', false)->where('boardDepartmentId', $member->department_id));
     }
 
+    public function test_部署の種類が未設定でも_部署名がオンデマンドなら使える(): void
+    {
+        $company = $this->company('TEST_SB6');
+        $member = $this->user($company, 'other');
+        Department::whereKey($member->department_id)->update(['name' => 'オンデマンド']);
+
+        $this->actingAs($member)->get(route('ondemand.board'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Ondemand/Board', false)->where('canManage', true)
+                ->has('workers', 1)->where('auth.user.isOndemandDepartment', true));
+        $this->actingAs($member)->get(route('ondemand.dashboard'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Ondemand/Dashboard', false)->where('boardDepartmentId', $member->department_id));
+    }
+
     private function company(string $code): Company
     {
         return Company::create(['name' => '架空会社'.$code, 'code' => $code, 'company_type' => 'sunbrain']);

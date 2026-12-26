@@ -148,7 +148,7 @@ class HandleInertiaRequests extends Middleware
                                 ? true
                                 : (\App\Models\Department::find($request->user()->department_id)?->module === 'prepress'),
                             'isOndemandDepartment'   => $request->user()->isSuperAdmin() || $request->user()->isAdmin()
-                                || \App\Models\Department::find($request->user()->department_id)?->module === 'ondemand',
+                                || (bool) \App\Models\Department::find($request->user()->department_id)?->isOndemand(),
                             'departmentModule'       => \App\Models\Department::find($request->user()->department_id)?->module,
                             'departmentCode'         => \App\Models\Department::find($request->user()->department_id)?->code,
                         ]

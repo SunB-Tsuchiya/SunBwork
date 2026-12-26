@@ -31,7 +31,7 @@ trait AuthorizesOndemand
         if (! $user->isAdmin()) {
             $department = Department::find($user->department_id);
             abort_unless(
-                $department && $department->module === 'ondemand' && (int) $department->company_id === (int) $user->company_id,
+                $department && $department->isOndemand() && (int) $department->company_id === (int) $user->company_id,
                 403,
                 'Ondemand エリアはオンデマンド部署のみアクセスできます。'
             );
