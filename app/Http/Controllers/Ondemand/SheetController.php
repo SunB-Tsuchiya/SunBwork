@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ondemand;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
+use App\Models\Department;
 use App\Models\Ondemand\OndemandHistoryLine;
 use App\Models\Ondemand\OndemandSettlement;
 use App\Models\Ondemand\OndemandSheet;
@@ -11,7 +12,6 @@ use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
 use App\Services\Ondemand\SeriesKey;
 use Illuminate\Http\Request;
-use Inertia\Inertia;
 
 /**
  * オンデマンドの見積書。画面はサンエー版の見積シートを写して、使わない項目を除いたもの(resources/ondemand)。
@@ -35,11 +35,17 @@ class SheetController extends Controller
 
     public function __construct(private JobCatalog $catalog, private PriceBook $book) {}
 
+    /** ほかの画面と同じレイアウトの入口。見積書はここから別のタブで開く */
     public function dashboard(Request $request)
     {
-        $this->ondemandCompanyId($request->user());
-        // 画面はInertiaではないので、ページごと移動させる
-        return Inertia::location(route('ondemand.sheet'));
+        $user = $request->user();
+        $companyId = $this->ondemandCompanyId($user);
+
+        return inertia('Ondemand/Dashboard', [
+            'user' => $user->load('department'),
+            'departments' => Department::where('company_id', $companyId)->orderBy('sort_order')->get(['id', 'name']),
+            'userDepartmentId' => $user->department_id,
+        ]);
     }
 
     public function sheet(Request $request)

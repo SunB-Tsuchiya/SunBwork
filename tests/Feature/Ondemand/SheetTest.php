@@ -40,7 +40,8 @@ class SheetTest extends TestCase
     {
         $user = $this->user($this->company, 'ondemand');
 
-        $this->actingAs($user)->get(route('ondemand.dashboard'))->assertRedirect(route('ondemand.sheet'));
+        $this->actingAs($user)->get(route('ondemand.dashboard'))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Ondemand/Dashboard', false)->has('departments', 1));
         $html = $this->actingAs($user)->get(route('ondemand.sheet'))->assertOk()->getContent();
         $this->assertStringContainsString('"label":"架空分類"', $html);
         $this->assertStringNotContainsString('架空項目</script>', $html);

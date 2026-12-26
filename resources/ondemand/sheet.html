@@ -154,8 +154,7 @@
   <button id="refresh" title="手入力以外の単価を、いまの実績で引き直します">単価を引き直す</button>
   <label><input type="checkbox" id="rough"> 「概算」と表示する</label>
   <label>実績の基準日 <input type="date" id="asof"></label>
-  <a href="/ondemand/clients">過去の案件（参考資料）</a>
-  <a href="/dashboard">SunBworkに戻る</a>
+  <a href="/ondemand/clients" target="_blank">過去の案件（参考資料）</a>
   <span id="status"></span>
   <span id="warn" class="warnings"></span>
 </div>
@@ -931,6 +930,11 @@ $("#refresh").onclick = () => {
   await loadHints();
   render();
   lookup();
+  // ダッシュボードの「保存一覧・精算」から来たときは、保存一覧を開く
+  if (new URLSearchParams(location.search).has("list")) {
+    history.replaceState(null, "", location.pathname);
+    showSaved();
+  }
   window.sheetReady = true;
   window.startChat?.();   // chat.js の読み込みが後になったら、chat.js 側から始める
 })();
