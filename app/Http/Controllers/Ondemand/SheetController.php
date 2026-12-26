@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ondemand;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
 use App\Models\Ondemand\OndemandHistoryLine;
+use App\Models\Ondemand\OndemandSettlement;
 use App\Models\Ondemand\OndemandSheet;
 use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
@@ -61,7 +62,7 @@ class SheetController extends Controller
     }
 
     /** 画面の選択肢 */
-    private function options(int $companyId): array
+    public function options(int $companyId): array
     {
         $works = OndemandHistoryLine::query()->active($companyId)->toBase()->whereNotNull('item_name')
             ->selectRaw('category, item_name, format_size, COUNT(*) as n')
@@ -249,13 +250,16 @@ class SheetController extends Controller
 
     public function savedList(Request $request)
     {
+        $settled = OndemandSettlement::where('company_id', $this->ondemandCompanyId($request->user()))->pluck('confirmed', 'sheet_id');
+
         return response()->json($this->saved($request)->orderByDesc('updated_at')->limit(1000)->get()
-            ->map(function (OndemandSheet $row) {
+            ->map(function (OndemandSheet $row) use ($settled) {
                 $meta = json_decode($row->meta, true) ?: [];
                 $text = fn (string $key): string => is_scalar($meta[$key] ?? null) ? (string) $meta[$key] : '';
 
                 return ['id' => $row->code, 'saved_at' => $row->updated_at->format('Y-m-d H:i'), 'client' => $text('client'),
-                    'title' => $text('title'), 'copies' => $text('copies'), 'total' => $text('total')];
+                    'title' => $text('title'), 'copies' => $text('copies'), 'total' => $text('total'),
+                    'settled' => $settled->has($row->id) ? ($settled[$row->id] ? '確定' : '下書き') : ''];
             }));
     }
 
@@ -297,7 +301,12 @@ class SheetController extends Controller
     public function delete(Request $request)
     {
         $body = json_decode($request->getContent(), true);
-        $this->saved($request)->where('code', (string) ($body['id'] ?? ''))->delete();
+        $sheet = $this->saved($request)->where('code', (string) ($body['id'] ?? ''))->first();
+        // 精算がある見積は、理由の記録が消えないように残す
+        if ($sheet && OndemandSettlement::where('sheet_id', $sheet->id)->exists()) {
+            return response()->json(['error' => '精算がある見積は削除できません'], 409);
+        }
+        $sheet?->delete();
 
         return response()->json((object) []);
     }

@@ -497,10 +497,10 @@ async function showSaved() {
   const draw = () => {
     const word = $("#savedFilter").value.trim();
     const head = el("tr");
-    for (const h of ["保存日時", "得意先", "品名", "部数", "合計(税抜)", ""]) head.append(el("td", "lab", h));
+    for (const h of ["保存日時", "得意先", "品名", "部数", "合計(税抜)", "精算", ""]) head.append(el("td", "lab", h));
     const rows = list.filter(x => !word || `${x.client} ${x.title}`.includes(word)).map(x => {
       const tr = el("tr");
-      for (const v of [x.saved_at, x.client, x.title, x.copies, x.total]) tr.append(el("td", "", v));
+      for (const v of [x.saved_at, x.client, x.title, x.copies, x.total, x.settled]) tr.append(el("td", "", v));
       const act = el("td");
       const button = (label, fn) => { const b = el("button", "", label); b.onclick = fn; act.append(b, " "); };
       const read = async () => {
@@ -509,6 +509,7 @@ async function showSaved() {
         return res.model;
       };
       button("開く", async () => { if (confirm("いまの入力を消して、この見積を開きますか?(未保存の内容は失われます)")) openDoc(asDoc(await read(), x.id)); });
+      button("精算する", () => { location.href = "settlement?id=" + encodeURIComponent(x.id); });
       button("複製", async () => {
         if (!confirm("この見積をコピーして、新しい見積にしますか?")) return;
         const next = asDoc(await read(), "");
@@ -517,7 +518,8 @@ async function showSaved() {
       });
       button("削除", async () => {
         if (!confirm("この保存した見積を削除しますか?元に戻せません。")) return;
-        await post("api/delete", { id: x.id });
+        const res = await post("api/delete", { id: x.id });
+        if (!res.ok) return alert((await res.json().catch(() => ({}))).error || "削除できませんでした");
         list.splice(list.indexOf(x), 1);
         if (doc.id === x.id) doc.id = "";
         draw(); save();

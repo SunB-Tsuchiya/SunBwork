@@ -1892,6 +1892,13 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             });
         });
 
+        // 精算
+        Route::controller(\App\Http\Controllers\Ondemand\SettlementController::class)->group(function () {
+            Route::get('settlement', 'page')->name('settlement');
+            Route::get('api/settlement', 'show')->name('api.settlement');
+            Route::post('api/settlement', 'save')->name('api.settlement.save');
+        });
+
         // 過去の案件（参考資料）
         Route::controller(\App\Http\Controllers\Ondemand\JobController::class)->group(function () {
         Route::get('clients', 'index')->name('clients.index');
