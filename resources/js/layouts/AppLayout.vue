@@ -10,6 +10,7 @@ import AdminNavigationTabs from '@/Components/Tabs/AdminNavigationTabs.vue';
 import ClerkNavigationTabs from '@/Components/Tabs/ClerkNavigationTabs.vue';
 import SalesNavigationTabs from '@/Components/SunA/Sales/SalesNavigationTabs.vue';
 import PrepressNavigationTabs from '@/Components/Tabs/PrepressNavigationTabs.vue';
+import OndemandNavigationTabs from '@/Components/Tabs/OndemandNavigationTabs.vue';
 import CoordinatorNavigationTabs from '@/Components/Tabs/CoordinatorNavigationTabs.vue';
 import LeaderNavigationTabs from '@/Components/Tabs/LeaderNavigationTabs.vue';
 import ProofCoordinatorNavigationTabs from '@/Components/Tabs/ProofCoordinatorNavigationTabs.vue';
@@ -60,6 +61,12 @@ const authUser = page.props.auth && page.props.auth.user ? page.props.auth.user 
 const isGeneral = computed(() => page.props.auth?.companyType === 'general');
 // 一般会社の Clerk エリアの種別（'soumu' 総務 | 'keiri' 経理）。Clerk は所属部署、Admin 以上は選択中の方（サーバー側セッション）
 const clerkKind = computed(() => page.props.auth?.clerkKind ?? 'soumu');
+const canShowOndemandNav = computed(() => {
+    if (authUser?.isSuperAdmin) return true;
+
+    return page.props.auth?.companyType === 'sunbrain'
+        && (authUser?.isAdmin || authUser?.isOndemandDepartment);
+});
 const canShowPrepressNav = computed(() => {
     if (authUser?.isSuperAdmin) return true;
 
@@ -254,6 +261,7 @@ function roleNavClass(role) {
         proof_coordinator: 'bg-pink-600 text-white font-semibold',
         user:              'bg-blue-500 text-white font-semibold',
         prepress:          'bg-green-700 text-white font-semibold',
+        ondemand:          'bg-cyan-700 text-white font-semibold',
         soumu:             'bg-purple-600 text-white font-semibold',
         keiri:             'bg-teal-600 text-white font-semibold',
         sales:             'bg-indigo-600 text-white font-semibold',
@@ -267,6 +275,7 @@ function roleNavClass(role) {
         proof_coordinator: 'text-pink-600 hover:text-pink-800',
         user:              'text-blue-600 hover:text-blue-800',
         prepress:          'text-green-700 hover:text-green-900',
+        ondemand:          'text-cyan-700 hover:text-cyan-900',
         soumu:             'text-purple-600 hover:text-purple-800',
         keiri:             'text-teal-600 hover:text-teal-800',
         sales:             'text-indigo-600 hover:text-indigo-800',
@@ -322,6 +331,7 @@ const currentRouteContext = computed(() => {
         // サンエー印刷の営業（ダッシュボード・カレンダー。売上レポートは独立レイアウト）
         if (r.startsWith('suna.sales.')) return 'sales';
         if (r.startsWith('prepress.')) return 'prepress';
+        if (r.startsWith('ondemand.')) return 'ondemand';
         if (r.startsWith('diary_manager.')) return page.props.auth?.user?.user_role || 'user';
         // user.project_jobs.* / user.jobbox.* は user エリア
         // それ以外の user.* も user エリア
@@ -347,6 +357,7 @@ const ROLE_DASHBOARD_ROUTE = {
     sales:            'suna.sales.dashboard',
     user:             'user.dashboard',
     prepress:         'prepress.dashboard',
+    ondemand:         'ondemand.dashboard',
 };
 
 // プレフィックスなしの /dashboard はロール判定用の中継ルートで、
@@ -839,6 +850,9 @@ function navigateToRole(role) {
                             <ResponsiveNavLink v-if="canShowPrepressNav" :href="route('prepress.dashboard')" :active="route().current('prepress.*')">
                                 <span class="text-green-700">Prepress Dashboard</span>
                             </ResponsiveNavLink>
+                            <ResponsiveNavLink v-if="canShowOndemandNav" :href="route('ondemand.dashboard')" :active="route().current('ondemand.*')">
+                                <span class="text-cyan-700">Ondemand</span>
+                            </ResponsiveNavLink>
                         </template>
 
                         <!-- Admin用レスポンシブナビゲーション -->
@@ -857,6 +871,9 @@ function navigateToRole(role) {
                             </ResponsiveNavLink>
                             <ResponsiveNavLink v-if="canShowPrepressNav" :href="route('prepress.dashboard')" :active="route().current('prepress.*')">
                                 <span class="text-green-700">Prepress Dashboard</span>
+                            </ResponsiveNavLink>
+                            <ResponsiveNavLink v-if="canShowOndemandNav" :href="route('ondemand.dashboard')" :active="route().current('ondemand.*')">
+                                <span class="text-cyan-700">Ondemand</span>
                             </ResponsiveNavLink>
                         </template>
 
@@ -888,6 +905,9 @@ function navigateToRole(role) {
                             >
                                 <span class="text-green-700">Prepress</span>
                             </ResponsiveNavLink>
+                            <ResponsiveNavLink v-if="canShowOndemandNav" :href="route('ondemand.dashboard')" :active="route().current('ondemand.*')">
+                                <span class="text-cyan-700">Ondemand</span>
+                            </ResponsiveNavLink>
                         </template>
 
                         <!-- 一般ユーザー用レスポンシブナビゲーション -->
@@ -899,6 +919,9 @@ function navigateToRole(role) {
                                 :active="route().current('prepress.*')"
                             >
                                 <span class="text-green-700">Prepress</span>
+                            </ResponsiveNavLink>
+                            <ResponsiveNavLink v-if="canShowOndemandNav" :href="route('ondemand.dashboard')" :active="route().current('ondemand.*')">
+                                <span class="text-cyan-700">Ondemand</span>
                             </ResponsiveNavLink>
                         </template>
                     </div>
@@ -1037,6 +1060,7 @@ function navigateToRole(role) {
                                 <ClerkNavigationTabs v-else-if="currentRouteContext === 'clerk'" :active="getTopTabActive()" />
                                 <SalesNavigationTabs v-else-if="currentRouteContext === 'sales'" :active="getTopTabActive()" />
                                 <PrepressNavigationTabs v-else-if="currentRouteContext === 'prepress'" :active="getTopTabActive()" />
+                                <OndemandNavigationTabs v-else-if="currentRouteContext === 'ondemand'" />
                                 <ProofCoordinatorNavigationTabs v-else-if="currentRouteContext === 'proof_coordinator'" :active="getTopTabActive()" />
                                 <CoordinatorNavigationTabs
                                     v-else-if="currentRouteContext === 'coordinator'"

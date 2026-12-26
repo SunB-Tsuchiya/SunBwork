@@ -1865,3 +1865,20 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::delete('/{companyGroup}', [\App\Http\Controllers\SuperAdmin\CompanyGroupController::class, 'destroy'])
             ->name('destroy');
     });
+
+// =====================================================
+// Ondemand Routes（オンデマンド部署専用）
+// サン・ブレーン専用（company_type: sunbrain）
+// =====================================================
+Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'company_type:sunbrain'])
+    ->prefix('ondemand')
+    ->name('ondemand.')
+    ->controller(\App\Http\Controllers\Ondemand\JobController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('dashboard');
+        Route::get('clients/{client}', 'client')->name('clients.show');
+        Route::get('clients/{client}/jobs/{job}', 'show')->name('jobs.show');
+        Route::post('clients/{client}/jobs/{job}/merge', 'merge')->name('jobs.merge');
+        Route::post('clients/{client}/jobs/{job}/split', 'split')->name('jobs.split');
+        Route::post('clients/{client}/jobs/{job}/reset', 'reset')->name('jobs.reset');
+    });

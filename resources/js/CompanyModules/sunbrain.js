@@ -26,5 +26,18 @@ export default {
         ['superadmin', 'admin'].includes(auth.user.user_role) ||
         auth.user.isPrepressDepartment,
     },
+    {
+      role: 'ondemand',
+      label: 'Ondemand',
+      group: 'afterUser',
+      routeName: 'ondemand.dashboard',
+      routePrefix: 'ondemand.',
+      activeColor: 'bg-cyan-700 text-white font-semibold',
+      textColor: 'text-cyan-700 hover:text-cyan-900',
+      // オンデマンド部署のユーザー、または SuperAdmin / Admin
+      visibilityCheck: (auth) =>
+        ['superadmin', 'admin'].includes(auth.user.user_role) ||
+        auth.user.isOndemandDepartment,
+    },
   ],
 }
