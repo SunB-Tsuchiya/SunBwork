@@ -59,14 +59,15 @@ class SeriesAnalysis
             $result["案件の繰り返し（{$label}）"] = $this->recurrence($orders, $level);
             $result["次の金額の予想（{$label}）"] = $this->backtest($orders, $level);
         }
-        $result['台数が分かる場合: 同じ案件の直近の単価×台数'] = $this->byUnitPrice($orders, fn ($o) => $o['client'].'|'.SeriesKey::product($o['product'], 'year'));
+        $result['前回の同じ時期の金額（季節・回数をまとめた案件内）'] = $this->sameSlot($orders);
+        $result['台数が分かる場合: 同じ案件の直近の単価×台数'] = $this->byUnitPrice($orders, fn ($o) => $o['client'].'|'.SeriesKey::product($o['product'], 'case'));
         $result['台数が分かる場合: 同じ得意先の直近の単価×台数'] = $this->byUnitPrice($orders, fn ($o) => $o['client']);
         $result['前回からの変化（年を除くと同じ案件）'] = $this->changes($orders, 'year');
 
         foreach (array_slice($this->rankedClients($orders), 0, 5, true) as $rank => $client) {
             $own = array_values(array_filter($orders, fn ($o) => $o['client'] === $client));
             $name = chr(ord('A') + $rank).'社';
-            $result["{$name}（年を除くと同じ案件）"] = $this->recurrence($own, 'year') + $this->backtest($own, 'year');
+            $result["{$name}（季節・回数をまとめた案件）"] = $this->recurrence($own, 'case') + $this->backtest($own, 'case');
         }
 
         return $result;
@@ -170,6 +171,36 @@ class SeriesAnalysis
         }
 
         return $result;
+    }
+
+    /** 同じ案件の、同じ時期（春季なら前の春季）の直近の金額で予想する */
+    private function sameSlot(array $orders): array
+    {
+        $targets = 0;
+        $errors = [];
+        foreach ($this->group($orders, 'case') as $series) {
+            foreach ($series as $order) {
+                if ((int) substr($order['date'], 0, 4) < self::TEST_FROM_YEAR) {
+                    continue;
+                }
+                $targets++;
+                $slot = SeriesKey::slot($order['product']);
+                $past = array_filter($series, fn ($o) => $o['date'] < $order['date'] && SeriesKey::slot($o['product']) === $slot);
+                if ($past !== []) {
+                    $errors[] = abs(end($past)['total'] - $order['total']) / $order['total'];
+                }
+            }
+        }
+        $covered = count($errors);
+        $within = fn (float $limit) => $covered ? count(array_filter($errors, fn ($e) => $e <= $limit)) / $covered * 100 : 0;
+
+        return [
+            '予想できた受注' => $this->rate($covered, $targets),
+            'その受注の予想' => sprintf(
+                '±10%%以内 %.1f%% / ±20%%以内 %.1f%% / ずれの中央値 %.1f%%',
+                $within(0.10), $within(0.20), $covered ? $this->median($errors) * 100 : 0
+            ),
+        ];
     }
 
     /** 今回の台数に、過去の同じ作業（分類・項目・部品・判型・色数）の直近の単価を掛けて予想する */

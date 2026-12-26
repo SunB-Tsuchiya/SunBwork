@@ -19,6 +19,16 @@ class SeriesAnalysisTest extends TestCase
         $this->assertSame(SeriesKey::product('架空テスト春季 第1回', 'series'), SeriesKey::product('架空テスト夏季 第2回', 'series'));
     }
 
+    public function test_季節と回数は時期として分け_学年の数字は残す(): void
+    {
+        $this->assertSame(
+            SeriesKey::product('2025年度 架空テスト 春季 第1回', 'case'),
+            SeriesKey::product('2026年度 架空テスト 夏季 第2回', 'case')
+        );
+        $this->assertNotSame(SeriesKey::product('架空テスト 小3', 'case'), SeriesKey::product('架空テスト 小4', 'case'));
+        $this->assertSame('春季 第1回', SeriesKey::slot('架空テスト 春季 第1回'));
+    }
+
     public function test_過去だけで予想し_結果に名前と金額を含めない(): void
     {
         $analysis = new SeriesAnalysis;

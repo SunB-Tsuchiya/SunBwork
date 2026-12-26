@@ -56,7 +56,7 @@ class OndemandAnalyze extends Command
     {
         $series = [];
         foreach ($orders as $o) {
-            $series[$o['client'].'|'.SeriesKey::product($o['product'], 'year')][] = $o;
+            $series[$o['client'].'|'.SeriesKey::product($o['product'], 'case')][] = $o;
         }
         $series = array_filter($series, fn ($s) => count($s) > 1);
         uasort($series, fn ($a, $b) => array_sum(array_column($b, 'total')) <=> array_sum(array_column($a, 'total')));
@@ -71,7 +71,7 @@ class OndemandAnalyze extends Command
             $head[] = "{$y}年 金額";
         }
         $summary = [$head];
-        $detail = [['案件番号', '下版日', '品名', '受注の金額', '前回比', '作業の種類数']];
+        $detail = [['案件番号', '下版日', '時期', '品名', '受注の金額', '前回比', '作業の種類数']];
 
         foreach ($series as $i => $list) {
             $last = end($list);
@@ -85,7 +85,7 @@ class OndemandAnalyze extends Command
 
             $previous = null;
             foreach ($list as $o) {
-                $detail[] = [$i + 1, $o['date'], $o['product'], $o['total'], $previous ? round($o['total'] / $previous, 2) : null, count($o['items'])];
+                $detail[] = [$i + 1, $o['date'], SeriesKey::slot($o['product']) ?: null, $o['product'], $o['total'], $previous ? round($o['total'] / $previous, 2) : null, count($o['items'])];
                 $previous = $o['total'];
             }
         }
@@ -108,7 +108,7 @@ class OndemandAnalyze extends Command
         }
         $book->getSheet(0)->getColumnDimension('B')->setWidth(28);
         $book->getSheet(0)->getColumnDimension('C')->setWidth(50);
-        $book->getSheet(1)->getColumnDimension('C')->setWidth(50);
+        $book->getSheet(1)->getColumnDimension('D')->setWidth(50);
         $book->setActiveSheetIndex(0);
 
         (new Xlsx($book))->save($path);
