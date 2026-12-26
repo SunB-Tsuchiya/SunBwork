@@ -116,7 +116,19 @@
     tr.flash td { background:#fde68a; transition:background .3s; }
     .bar a { color:#fff; }
   }   /* 画面だけ150%。印刷は等倍のまま */
+  /* 印刷だけに使う明細(SBの見積書の形) */
+  .printlines { display:none; }
+  .printlines td { height:5mm; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  .printlines .th td { background:#7f7f7f; color:#fff; text-align:center; font-weight:bold; }
+  .printlines .cathead td { background:#ff0; }
+  .printlines td.label { background:#7f7f7f; color:#fff; text-align:center; }
+  .printlines td.memo { white-space:pre-wrap; vertical-align:top; padding:1mm; }
+  .printlines table { border:1.5px solid #000; }
   @media print {
+    .screenlines { display:none; }
+    .printlines { display:block; margin-top:3mm; }
+    /* 幅いっぱいだと端の罫線が切れるので、少し縮めて中央に置く */
+    .paper { margin:0 auto !important; }
     body { background:#fff; }
     .bar, .hint, .helper, .chat, .tabs, #plansDialog, #similarDialog, #hikeDialog, #basis { display:none !important; }
     .paper { margin:0; box-shadow:none; zoom:var(--pz, 1); }
@@ -282,6 +294,7 @@ function recalc() {
   const values = { sub, sum, tax, gross: sum + tax + num(model.untaxed) };
   for (const [k, e] of Object.entries(sums)) e.textContent = comma(values[k]);
   $("#paper").dataset.sum = comma(sum);
+  buildPrint(values);
   $("#warn").textContent = model.notice || "";
   drawTabs();
   save();
@@ -725,6 +738,54 @@ function categoryPick(sec) {
   return box;
 }
 
+// ---- 印刷用の明細 ----
+const yen = v => (v < 0 ? "-¥" : "¥") + comma(Math.abs(v));
+function lineText(sec, r) {
+  const [a, b] = levels(sec, r.name || "");
+  const size = showsSize(sec) && r.size !== "-" ? r.size : "";
+  return [a, b, size, sec.includes("出力") ? r.part : "", specLabel(sec, r.name) ? r.spec : ""].filter(Boolean).join("　");
+}
+function buildPrint(values) {
+  const box = $("#paper .printlines");
+  if (!box) return;
+  const W2 = [108, 17, 19, 22, 28];   // 項目, 数量, 単価, 金額, 備考 = 194mm
+  const row = (cls, cells) => { const tr = el("tr", cls); tr.append(...cells); return tr; };
+  const cell = (text = "", cls, span) => td(String(text), cls, span);
+  const body = [];
+  for (const sec of secKeys(model)) {
+    const rows = model[sec].filter(r => r.name || has(r.over) || r.note);
+    if (sec === BLANK && !rows.length) continue;
+    if (!rows.length) continue;
+    body.push(row("cathead", [cell(shortName(sectionOf(sec).label)), cell(), cell(), cell(), cell()]));
+    for (const r of rows) {
+      const a = lineAmount(sec, r);
+      body.push(row("", [cell(lineText(sec, r)), cell(has(r.qty) ? comma(num(r.qty)) : "", "num"),
+        cell(has(r.price) ? yen(num(r.price)) : "", "num"), cell(has(r.over) || a ? yen(a) : "", "num"), cell(r.note || "")]));
+    }
+    body.push(row("", [cell(), cell(), cell(), cell(), cell()]));
+  }
+  const money = v => v ? yen(v) : "";
+  const totals = [["小計", yen(values.sub)], ["運賃", money(num(model.freight.price))], ["調整", money(num(model.adjust))], ["合計", yen(values.sum)],
+    ["消費税10%", yen(values.tax)], ["非課税", money(num(model.untaxed))], ["税込価格", yen(values.gross)]];
+  // 要素が少なくても、合計が用紙の下にそろうように空欄の行を足す
+  const mm = px => px * 25.4 / 96, rowMm = 5.05;
+  const top = mm($("#paper .title").offsetHeight + $("#paper .head").offsetHeight) + 3;
+  const fixed = top + rowMm * (1 + totals.length);
+  const fill = Math.max(0, Math.floor((284 - fixed) / rowMm) - body.length);
+  for (let i = 0; i < fill; i++) body.push(row("", [cell(), cell(), cell(), cell(), cell()]));
+
+  const t = table(W2);
+  t.append(row("th", ["項　目", "数　量", "単　価", "金　額", "備　考"].map(h => cell(h))), ...body);
+  totals.forEach(([label, value], i) => {
+    const tr = row(label === "合計" || label === "税込価格" ? "grand" : "", []);
+    if (i === 0) { const memo = cell(model.memo ? `備考: ${model.memo}` : "", "memo"); memo.rowSpan = totals.length; tr.append(memo); }
+    tr.append(cell(label, "label", 2), cell(value, "num"), cell());
+    t.append(tr);
+  });
+  box.replaceChildren(t);
+  document.documentElement.style.setProperty("--pz", Math.min(0.96, 284 * 0.96 / (fixed + rowMm * body.length)));
+}
+
 // ---- 画面の組み立て ----
 const W = [18, 98, 16, 17, 21, 24];   // 区分, 項目, 数量, 単価, 金額, 備考 = 194mm
 function section(t, sec) {
@@ -820,19 +881,14 @@ function render() {
     t4.append(tr);
   });
 
-  $("#paper").replaceChildren(title, head, ...tables, t4, list);
+  const screen = el("div", "screenlines");
+  screen.append(...tables, t4);
+  $("#paper").replaceChildren(title, head, screen, el("div", "printlines"), list);
   recalc();
   if (at >= 0) inputs()[at]?.focus();
   window.scrollTo(0, y);
 }
 
-// 行が多いときは、A4縦1枚に収まるように縮めて印刷する
-// 行が多いときは、A4縦1枚に収まるように縮めて印刷する
-addEventListener("beforeprint", () => {
-  const paper = $("#paper"), zoom = +getComputedStyle(paper).zoom || 1;
-  const height = paper.getBoundingClientRect().height / zoom, max = 279 * 96 / 25.4;   // A4から上下の余白を引いた高さ
-  document.documentElement.style.setProperty("--pz", Math.min(1, max / height));
-});
 $("#saveBtn").onclick = saveEstimate;
 $("#listBtn").onclick = showSaved;
 $("#savedClose").onclick = () => $("#savedDialog").close();
