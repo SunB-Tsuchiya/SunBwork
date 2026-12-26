@@ -12,7 +12,7 @@ use Illuminate\Console\Command;
 // 使い方: 見積アプリ側の analysis/compare_php.py から呼ばれる。
 class EstimatesCompare extends Command
 {
-    protected $signature = 'estimates:compare';
+    protected $signature = 'estimates:compare {--model=1 : モデルの番号}';
 
     protected $description = '単価の引き当てが Python 版と同じかを確かめる';
 
@@ -20,14 +20,15 @@ class EstimatesCompare extends Command
 
     public function handle(): int
     {
-        $history = new PriceHistory;
+        $model = (int) $this->option('model');
+        $history = new PriceHistory(null, $model);
         $total = $bad = [];
         $jobs = null; // 似た仕事の比較で、最初に使うときに読み込む
         while (($line = fgets(STDIN)) !== false) {
             $case = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
             $type = $case['type'];
             if ($type === 'similar' || $type === 'past') {
-                $jobs ??= SimilarJobs::load();
+                $jobs ??= SimilarJobs::load($model);
             }
             $got = match ($type) {
                 'rules' => [

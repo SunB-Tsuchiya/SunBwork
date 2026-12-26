@@ -120,6 +120,7 @@
 </head>
 <body>
 <div class="bar">
+  <label id="modelBox" hidden title="どの人の過去の見積を参照するか">参照モデル <select id="modelSel"></select></label>
   <button id="print">印刷 / PDFに保存</button>
   <button id="reset">新しい見積</button>
   <button id="similarBtn">似た仕事から作る</button>
@@ -192,6 +193,24 @@ const $ = s => document.querySelector(s);
 const CSRF = $('meta[name="csrf-token"]')?.content;   // SunBworkで開いたときだけある
 const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json", ...(CSRF ? { "X-CSRF-TOKEN": CSRF } : {}) };
 for (const id of window.ESTIMATE_OFF || []) document.getElementById(id).hidden = true;   // まだ使えない機能のボタン
+// 参照モデル(誰の実績を使うか)。選んだ番号を、問い合わせのすべてに付ける。モデルが無い版(Python版)では欄を出さない
+let modelId = sessionStorage.getItem("estimateModel") || "";
+const plainFetch = window.fetch.bind(window);
+window.fetch = (url, options = {}) => modelId && String(url).startsWith("api/")
+  ? plainFetch(url, { ...options, headers: { ...options.headers, "X-Estimate-Model": modelId } })
+  : plainFetch(url, options);
+async function loadModels() {
+  const id = modelId;
+  modelId = "";   // 一覧はモデルに関係なく取る
+  const res = await fetch("api/models").catch(() => null);
+  if (!res?.ok) return;
+  const { models, default: first } = await res.json();
+  modelId = String(models.some(m => String(m.id) === id) ? id : first ?? "");
+  sessionStorage.setItem("estimateModel", modelId);
+  for (const m of models) $("#modelSel").add(new Option(m.company ? `${m.name}(${m.company})` : m.name, m.id));
+  $("#modelSel").value = modelId;
+  $("#modelBox").hidden = !models.length;
+}
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const num = v => { const x = parseFloat(String(v ?? "").replace(/[,，\s]/g, "")); return Number.isFinite(x) ? x : 0; };
 const has = v => v !== undefined && v !== null && v !== "";
@@ -631,7 +650,11 @@ async function showSaved() {
       for (const v of [x.saved_at, x.client, x.title, x.copies, x.total]) tr.append(el("td", "", v));
       const act = el("td");
       const button = (label, fn) => { const b = el("button", "", label); b.onclick = fn; act.append(b, " "); };
-      const read = async () => (await (await fetch("api/saved/" + x.id)).json()).model;
+      const read = async () => {
+        const res = await (await fetch("api/saved/" + x.id)).json();
+        if (res.ref_model) sessionStorage.setItem("estimateModel", res.ref_model);   // 保存したときのモデルに合わせる
+        return res.model;
+      };
       button("開く", async () => { if (confirm("いまの入力を消して、この見積を開きますか?(未保存の内容は失われます)")) openDoc(asDoc(await read(), x.id)); });
       button("複製", async () => {
         if (!confirm("この見積をコピーして、新しい見積にしますか?")) return;
@@ -1092,9 +1115,20 @@ $("#reset").onclick = () => {
   clearChats();
   location.reload();
 };
+$("#modelSel").onchange = () => {   // 切り替えたら、手入力でない単価は全部の案で引き直す
+  for (const plan of doc.plans) {
+    for (const sec of Object.keys(ROWS)) for (const r of plan[sec]) delete r.sig;
+    delete plan.freight.sig;
+  }
+  save();
+  sessionStorage.setItem("estimateModel", $("#modelSel").value);
+  clearChats();
+  location.reload();
+};
 $("#asof").value = model.asof;
 $("#asof").onchange = () => { model.asof = $("#asof").value; lookup(); save(); };
 (async () => {
+  await loadModels();
   opts = await (await fetch("api/options")).json();
   render();
   if (model.draftNote) {   // 下書きの直後: 部数を変えた分を計算し直して、案内を出す

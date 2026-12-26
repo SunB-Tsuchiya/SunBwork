@@ -15,11 +15,11 @@ class PriceHistory
     private Closure $loader;
 
     /** @param  Closure|null  $loader  キーの文字列を受け取り、[日付, 値, 見積id] を古い順に返す(テストで差し替える) */
-    public function __construct(?Closure $loader = null, int $companyId = 1)
+    public function __construct(?Closure $loader = null, int $modelId = 1)
     {
         $this->loader = $loader ?? fn (string $key): array => DB::connection('estimates')
             ->table('suna_est_price_obs')
-            ->where('company_id', $companyId)
+            ->where('model_id', $modelId)
             ->where('key_json', $key)
             ->orderBy('seq')
             ->get(['obs_date', 'value_num', 'value_text', 'estimate_id'])

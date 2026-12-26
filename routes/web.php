@@ -834,6 +834,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::prefix('estimates')->name('estimates.')->controller(\App\Http\Controllers\SuperAdmin\EstimateController::class)->group(function () {
             Route::get('sheet', 'sheet')->name('sheet');
             Route::get('{script}', 'script')->whereIn('script', ['chat.js', 'interpret.js'])->name('script');
+            Route::get('api/models', 'models')->name('models');
             Route::get('api/options', 'options')->name('options');
             Route::get('api/suggest', 'suggest')->name('suggest');
             Route::get('api/aliases', 'aliases')->name('aliases');

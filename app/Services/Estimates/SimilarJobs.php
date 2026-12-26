@@ -12,14 +12,14 @@ class SimilarJobs
     /** @param  array<int, array>  $estimates  見積id => 見積(lines を含む) */
     public function __construct(private array $estimates) {}
 
-    /** 見積用DBから読み込む。$id を指定すると、その1件だけ */
-    public static function load(?int $id = null): self
+    /** 見積用DBから、1つのモデルの実績を読み込む。$id を指定すると、その1件だけ */
+    public static function load(int $modelId = 1, ?int $id = null): self
     {
         $db = DB::connection('estimates');
         $text = fn ($v): string => preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/u', '', str_replace(["\t", "\n"], ' ', (string) $v));
 
         $estimates = [];
-        $heads = $db->table('suna_est_estimates')->where('source', 'import')->whereIn('family', ['A', 'B'])
+        $heads = $db->table('suna_est_estimates')->where('model_id', $modelId)->where('source', 'import')->whereIn('family', ['A', 'B'])
             ->when($id !== null, fn ($q) => $q->where('id', $id))
             ->get(['id', 'estimated_on', 'size_label', 'copies', 'color_spec', 'title', 'finishing_summary', 'freight', 'adjustment', 'recon_ok']);
         foreach ($heads as $h) {
@@ -30,7 +30,7 @@ class SimilarJobs
         }
 
         $lines = $db->table('suna_est_lines as l')->join('suna_est_estimates as e', 'e.id', '=', 'l.estimate_id')
-            ->where('e.source', 'import')->whereIn('e.family', ['A', 'B'])->where('l.stated_amount', '<>', 0)
+            ->where('e.model_id', $modelId)->where('e.source', 'import')->whereIn('e.family', ['A', 'B'])->where('l.stated_amount', '<>', 0)
             ->when($id !== null, fn ($q) => $q->where('l.estimate_id', $id))
             ->orderBy('l.estimate_id')->orderBy('l.seq')
             ->select(['l.estimate_id', 'l.section', 'l.name', 'l.calc_mode', 'l.colors', 'l.extra_colors', 'l.units', 'l.impositions',
