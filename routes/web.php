@@ -828,6 +828,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::get('sales-analysis-permissions', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'index'])->name('sales_analysis_permissions.index');
         Route::put('sales-analysis-permissions/{user}', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'update'])->name('sales_analysis_permissions.update');
 
+        // 見積(サンエー印刷): 移植準備の仮ページ
+        Route::inertia('estimates', 'SuperAdmin/Estimates/Index')->name('estimates.index');
+
         // 会社管理
         Route::resource('companies', App\Http\Controllers\SuperAdmin\CompanyController::class);
         Route::post('companies/reorder', [App\Http\Controllers\SuperAdmin\CompanyController::class, 'reorder'])->name('superadmin.companies.reorder');

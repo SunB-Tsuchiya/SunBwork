@@ -95,6 +95,7 @@ const tabs = computed(() => [
         label: 'デモページ管理',
         condition: typeof route === 'function' && route().has('superadmin.demo_pages.index'),
     },
+    { key: 'estimates', href: tryRoute('superadmin.estimates.index'), label: '見積（移植準備）' },
     { key: 'debug', href: tryRoute('debug.api'), label: 'APIデバッグページ' },
 ].filter(t => t.condition !== false && t.href));
 
@@ -236,6 +237,13 @@ function onMobileSelect(e) {
                 :class="tab('demo_pages')"
             >
                 デモページ管理
+            </Link>
+            <Link
+                v-if="typeof route === 'function' && route().has('superadmin.estimates.index')"
+                :href="route('superadmin.estimates.index')"
+                :class="tab('estimates')"
+            >
+                見積（移植準備）
             </Link>
             <Link
                 :href="route('debug.api')"

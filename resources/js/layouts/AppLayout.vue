@@ -207,6 +207,7 @@ const getTopTabActive = () => {
         if (r.includes('.portfolio.')) return 'portfolio';
         if (r.includes('.weekly_schedule.')) return 'weekly_schedule';
         if (r.includes('broad_projects')) return 'broad_projects';
+        if (r.includes('estimates')) return 'estimates';
         if (r.includes('admin_permissions')) return 'admin_permissions';
         if (r.includes('position_titles')) return 'position_titles';
         if (r.includes('users') || r.includes('adminusers')) return 'users';

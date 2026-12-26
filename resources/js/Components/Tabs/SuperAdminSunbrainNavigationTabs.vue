@@ -18,6 +18,8 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'superadmin.dashboard', matches: ['superadmin.dashboard'] },
 
+    { key: 'estimates', group: null, label: '見積（移植準備）', route: 'superadmin.estimates.index', matches: ['superadmin.estimates.'] },
+
     { key: 'companies', group: 'people', label: '会社の追加と管理', route: 'superadmin.companies.index', matches: ['superadmin.companies.'] },
     { key: 'company_groups', group: 'people', label: 'グループ会社設定', route: 'super-admin.company-groups.index', matches: ['super-admin.company-groups.'] },
     { key: 'membership', group: 'people', label: '会社・部署設定', route: 'superadmin.membership.edit', matches: ['superadmin.membership.'] },
