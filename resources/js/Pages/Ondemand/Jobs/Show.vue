@@ -105,9 +105,9 @@ const reset = () => {
                 <p class="mb-3 text-sm text-gray-600">
                     {{ base.date }} {{ base.slot }} の明細が元です。台数と単価は直せます。過去の実績からの参考値で、保存はされません。
                 </p>
-                <Link :href="route('ondemand.dashboard', { client: client.id, job: job.id, base: base.ref })" class="mb-3 inline-block rounded-md bg-cyan-700 px-4 py-2 text-sm font-semibold text-white">
+                <a :href="route('ondemand.sheet', { past: base.ref })" class="mb-3 inline-block rounded-md bg-cyan-700 px-4 py-2 text-sm font-semibold text-white">
                     この回で見積書を作る
-                </Link>
+                </a>
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead>

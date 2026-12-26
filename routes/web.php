@@ -1874,20 +1874,22 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
     ->prefix('ondemand')
     ->name('ondemand.')
     ->group(function () {
-        // 見積書
-        Route::controller(\App\Http\Controllers\Ondemand\EstimateController::class)->group(function () {
-            Route::get('/', 'create')->name('dashboard');
-            Route::get('estimates', 'index')->name('estimates.index');
-            Route::post('estimates', 'store')->name('estimates.store');
-            Route::post('estimates/prices', 'prices')->name('estimates.prices');
-            Route::get('estimates/{estimate}', 'edit')->whereNumber('estimate')->name('estimates.edit');
-            Route::put('estimates/{estimate}', 'update')->whereNumber('estimate')->name('estimates.update');
-            Route::delete('estimates/{estimate}', 'destroy')->whereNumber('estimate')->name('estimates.destroy');
-            Route::get('estimates/{estimate}/print', 'print')->whereNumber('estimate')->name('estimates.print');
-            Route::get('estimates/{estimate}/excel', 'excel')->whereNumber('estimate')->name('estimates.excel');
-            Route::get('past/clients', 'pastClients')->name('past.clients');
-            Route::get('past/clients/{client}/jobs', 'pastJobs')->name('past.jobs');
-            Route::get('past/clients/{client}/jobs/{job}', 'draft')->name('past.draft');
+        // 見積書(サンエー版の見積シートを元にした画面。画面は api/ を相対で呼ぶ)
+        Route::controller(\App\Http\Controllers\Ondemand\SheetController::class)->group(function () {
+            Route::get('/', 'dashboard')->name('dashboard');
+            Route::get('sheet', 'sheet')->name('sheet');
+            Route::get('{script}', 'script')->where('script', 'chat\.js|interpret\.js')->name('script');
+            Route::prefix('api')->name('api.')->group(function () {
+                Route::get('suggest', 'suggest')->name('suggest');
+                Route::post('prices', 'prices')->name('prices');
+                Route::post('basis', 'basis')->name('basis');
+                Route::get('similar', 'similar')->name('similar');
+                Route::get('past/{id}', 'past')->whereNumber('id')->name('past');
+                Route::get('saved', 'savedList')->name('saved');
+                Route::get('saved/{id}', 'savedShow')->name('saved.show');
+                Route::post('save', 'save')->name('save');
+                Route::post('delete', 'delete')->name('delete');
+            });
         });
 
         // 過去の案件（参考資料）

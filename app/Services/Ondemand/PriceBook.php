@@ -16,13 +16,15 @@ class PriceBook
      * @param  array<int, array<string, mixed>>  $rows  category, item_name, part_name, format_size, color_count
      * @param  array<int, string>  $clientNames  得意先の表記(取り込んだ明細のとおり)
      * @param  array<int, string>  $jobKeys  案件の受注("年|受注No")
+     * @param  string|null  $asOf  この日より前の実績だけを使う(Y-m-d)
      * @return array<int, array<string, mixed>|null> $rows と同じ並び
      */
-    public function lookup(int $companyId, array $rows, array $clientNames = [], array $jobKeys = []): array
+    public function lookup(int $companyId, array $rows, array $clientNames = [], array $jobKeys = [], ?string $asOf = null): array
     {
         $items = array_values(array_unique(array_filter(array_column($rows, 'item_name'))));
         $candidates = $items === [] ? collect() : OndemandHistoryLine::query()->active($companyId)->priceable()
             ->whereIn('item_name', $items)
+            ->when($asOf, fn ($q) => $q->where('plate_date', '<', $asOf))
             ->orderByDesc('plate_date')->orderByDesc('id')
             ->toBase()
             ->get(['source_year', 'order_number', 'source_row_number', 'client_name', 'product_name', 'category',
