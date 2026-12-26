@@ -25,7 +25,7 @@ watch([word, repeatedOnly], () => (limit.value = 100));
         <template #header><h2 class="text-xl font-semibold text-gray-800">{{ client.name }} の案件</h2></template>
 
         <div class="rounded bg-white p-6 shadow">
-            <Link :href="route('ondemand.dashboard')" class="text-sm text-cyan-700 underline">← 得意先の一覧</Link>
+            <Link :href="route('ondemand.clients.index')" class="text-sm text-cyan-700 underline">← 得意先の一覧</Link>
             <div class="my-4 flex flex-wrap items-center gap-4">
                 <input v-model="word" type="search" placeholder="品名でしぼる" class="w-full max-w-sm rounded-md border-gray-300 text-sm" />
                 <label class="flex items-center gap-2 text-sm">

@@ -106,45 +106,11 @@ class JobCatalog
     public function trial(int $companyId, array $client, array $jobOrders, array $base): array
     {
         $lines = $this->lines($companyId, $base);
+        $jobKeys = array_map(fn ($o) => $o['source_year'].'|'.$o['order_key'], $jobOrders);
+        $found = app(PriceBook::class)->lookup($companyId, $lines->toArray(), $client['names'], $jobKeys);
 
-        $candidates = OndemandHistoryLine::query()->active($companyId)->priceable()
-            ->whereIn('item_name', $lines->pluck('item_name')->filter()->unique()->values())
-            ->orderByDesc('plate_date')->orderByDesc('id')
-            ->toBase()
-            ->get(['source_year', 'order_number', 'source_row_number', 'client_name', 'category', 'item_name', 'part_name', 'format_size', 'color_count', 'unit_price', 'plate_date']);
-
-        $jobKeys = array_flip(array_map(fn ($o) => $o['source_year'].'|'.$o['order_key'], $jobOrders));
-        $names = array_flip($client['names']);
-
-        $tiers = ['job' => [], 'client' => [], 'all' => []];
-        foreach ($candidates as $c) {
-            $detail = $this->detailKey($c);
-            $found = ['price' => (float) $c->unit_price, 'date' => (string) $c->plate_date];
-            if (isset($jobKeys[$c->source_year.'|'.($c->order_number ?? 'row'.$c->source_row_number)])) {
-                $tiers['job'][$detail] ??= $found;
-            }
-            if (isset($names[$c->client_name])) {
-                $tiers['client'][$detail] ??= $found;
-            }
-            $tiers['all'][$detail] ??= $found;
-        }
-
-        return $lines->map(function (OndemandHistoryLine $line) use ($tiers) {
-            $detail = $this->detailKey($line);
-            $source = null;
-            foreach (['job', 'client', 'all'] as $tier) {
-                if (isset($tiers[$tier][$detail])) {
-                    $source = $tier;
-                    break;
-                }
-            }
-            $suggested = $source ? $tiers[$source][$detail] : null;
-
-            // 得意先の単価の方が新しく、金額が違うときは知らせる
-            $newer = $tiers['client'][$detail] ?? null;
-            if (! $suggested || ! $newer || $newer['date'] <= $suggested['date'] || $newer['price'] === $suggested['price']) {
-                $newer = null;
-            }
+        return $lines->values()->map(function (OndemandHistoryLine $line, int $i) use ($found) {
+            $price = $found[$i];
 
             return [
                 'id' => $line->id,
@@ -157,22 +123,17 @@ class JobCatalog
                 'quantity' => (float) $line->quantity,
                 'base_unit_price' => (float) $line->unit_price,
                 'base_amount' => (float) $line->line_amount,
-                'unit_price' => $suggested['price'] ?? (float) $line->unit_price,
-                'price_source' => $source,
-                'price_date' => $suggested['date'] ?? null,
-                'newer' => $newer,
+                'unit_price' => $price['price'] ?? (float) $line->unit_price,
+                'price_source' => $price['source'] ?? null,
+                'price_date' => $price['date'] ?? null,
+                'newer' => $price['newer'] ?? null,
             ];
-        })->values()->all();
+        })->all();
     }
 
     public function clientHash(?string $name): string
     {
         return sha1(SeriesKey::client($name));
-    }
-
-    private function detailKey(object $line): string
-    {
-        return implode('|', [$line->category, $line->item_name, $line->part_name, $line->format_size, (float) $line->color_count]);
     }
 
     private function orderQuery(int $companyId)

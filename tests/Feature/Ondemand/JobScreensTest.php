@@ -36,7 +36,7 @@ class JobScreensTest extends TestCase
 
     public function test_オンデマンド部署と管理者だけが見られる(): void
     {
-        $this->actingAs($this->user('user', 'ondemand'))->get(route('ondemand.dashboard'))->assertOk()
+        $this->actingAs($this->user('user', 'ondemand'))->get(route('ondemand.clients.index'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Ondemand/Clients/Index', false)->has('clients', 1));
         $this->actingAs($this->user('admin', null))->get(route('ondemand.dashboard'))->assertOk();
         $this->actingAs($this->user('user', 'prepress'))->get(route('ondemand.dashboard'))->assertForbidden();
@@ -56,6 +56,14 @@ class JobScreensTest extends TestCase
                 ->where('lines.0.base_unit_price', 10)
                 ->where('lines.0.unit_price', 12)
                 ->where('lines.0.price_source', 'job'));
+    }
+
+    public function test_過去の回から見積書の下書きができる(): void
+    {
+        [$client, $job] = $this->ids('架空テスト 春季');
+
+        $this->actingAs($this->user('user', 'ondemand'))->getJson(route('ondemand.past.draft', [$client, $job]))
+            ->assertOk()->assertJsonPath('client_name', '架空商事')->assertJsonPath('lines.0.unit_price', 12);
     }
 
     public function test_案件をまとめて_戻せる(): void

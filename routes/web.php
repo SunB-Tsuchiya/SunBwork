@@ -1873,12 +1873,29 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'company_type:sunbrain'])
     ->prefix('ondemand')
     ->name('ondemand.')
-    ->controller(\App\Http\Controllers\Ondemand\JobController::class)
     ->group(function () {
-        Route::get('/', 'index')->name('dashboard');
+        // 見積書
+        Route::controller(\App\Http\Controllers\Ondemand\EstimateController::class)->group(function () {
+            Route::get('/', 'create')->name('dashboard');
+            Route::get('estimates', 'index')->name('estimates.index');
+            Route::post('estimates', 'store')->name('estimates.store');
+            Route::post('estimates/prices', 'prices')->name('estimates.prices');
+            Route::get('estimates/{estimate}', 'edit')->whereNumber('estimate')->name('estimates.edit');
+            Route::put('estimates/{estimate}', 'update')->whereNumber('estimate')->name('estimates.update');
+            Route::delete('estimates/{estimate}', 'destroy')->whereNumber('estimate')->name('estimates.destroy');
+            Route::get('estimates/{estimate}/print', 'print')->whereNumber('estimate')->name('estimates.print');
+            Route::get('past/clients', 'pastClients')->name('past.clients');
+            Route::get('past/clients/{client}/jobs', 'pastJobs')->name('past.jobs');
+            Route::get('past/clients/{client}/jobs/{job}', 'draft')->name('past.draft');
+        });
+
+        // 過去の案件（参考資料）
+        Route::controller(\App\Http\Controllers\Ondemand\JobController::class)->group(function () {
+        Route::get('clients', 'index')->name('clients.index');
         Route::get('clients/{client}', 'client')->name('clients.show');
         Route::get('clients/{client}/jobs/{job}', 'show')->name('jobs.show');
         Route::post('clients/{client}/jobs/{job}/merge', 'merge')->name('jobs.merge');
         Route::post('clients/{client}/jobs/{job}/split', 'split')->name('jobs.split');
         Route::post('clients/{client}/jobs/{job}/reset', 'reset')->name('jobs.reset');
+        });
     });
