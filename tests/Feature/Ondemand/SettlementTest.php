@@ -15,6 +15,11 @@ class SettlementTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function connectionsToTransact()
+    {
+        return [config('database.default'), ...array_filter([config('database.estimate_connection')])];
+    }
+
     public function test_精算は見積を変えずに保存し_別の会社には見えず_見積は消せなくなる(): void
     {
         $company = Company::create(['name' => '架空会社', 'code' => 'TEST_OD', 'company_type' => 'sunbrain']);

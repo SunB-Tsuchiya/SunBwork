@@ -51,7 +51,7 @@ class HistoryImporter
     /** @param  array<int, array<int, array<string, mixed>>>  $books  read() の戻り値 */
     public function replace(int $companyId, array $books): OndemandImport
     {
-        return DB::transaction(function () use ($companyId, $books) {
+        return DB::connection((new OndemandImport)->getConnectionName())->transaction(function () use ($companyId, $books) {
             $previousId = OndemandImport::where('company_id', $companyId)->where('is_active', true)->value('id');
 
             $import = OndemandImport::create([

@@ -17,6 +17,11 @@ class ScheduleBoardTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function connectionsToTransact()
+    {
+        return [config('database.default'), ...array_filter([config('database.estimate_connection')])];
+    }
+
     public function test_オンデマンドの人は登録から納品済みの削除までできる(): void
     {
         Storage::fake('public');

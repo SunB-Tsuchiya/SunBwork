@@ -318,7 +318,7 @@ class TicketController extends Controller
             'submission_date' => ['nullable', 'date_format:Y/m/d'],
             'delivery_date' => ['nullable', 'date_format:Y/m/d'],
             'status' => ['required', Rule::in(array_keys(OndemandTicket::STATUS_LABELS))],
-            'sheet_code' => ['nullable', 'string', Rule::exists('ondemand_sheets', 'code')->where('company_id', $companyId)],
+            'sheet_code' => ['nullable', 'string', Rule::exists(OndemandSheet::class, 'code')->where('company_id', $companyId)],
             'image' => ['nullable', ...self::IMAGE_RULES],
         ]);
         unset($data['image']);

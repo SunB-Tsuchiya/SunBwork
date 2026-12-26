@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class OndemandImport extends Model
 {
+    use UsesEstimateConnection;
+
     protected $fillable = ['company_id', 'year_from', 'year_to', 'file_count', 'line_count', 'is_active'];
 
     protected function casts(): array

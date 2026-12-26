@@ -17,6 +17,11 @@ class JobScreensTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function connectionsToTransact()
+    {
+        return [config('database.default'), ...array_filter([config('database.estimate_connection')])];
+    }
+
     private Company $company;
 
     private int $importId;

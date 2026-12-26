@@ -6,11 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    // 見積用のDBがあればそちらに作る。本体DBの表への外部キーは張らない
+    public function getConnection()
+    {
+        return config('database.estimate_connection');
+    }
+
     public function up(): void
     {
         Schema::create('ondemand_sheets', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('company_id');
             $table->string('code', 32)->unique();
             $table->unsignedBigInteger('user_id')->nullable();
             $table->text('meta');

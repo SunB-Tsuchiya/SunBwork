@@ -15,6 +15,11 @@ class HistoryImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function connectionsToTransact()
+    {
+        return [config('database.default'), ...array_filter([config('database.estimate_connection')])];
+    }
+
     private array $files = [];
 
     protected function tearDown(): void

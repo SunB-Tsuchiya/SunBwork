@@ -6,11 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    // 見積用のDBがあればそちらに作る。本体DBの表への外部キーは張らない
+    public function getConnection()
+    {
+        return config('database.estimate_connection');
+    }
+
     public function up(): void
     {
         Schema::create('ondemand_imports', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('company_id');
             $table->unsignedSmallInteger('year_from');
             $table->unsignedSmallInteger('year_to');
             $table->unsignedInteger('file_count');
@@ -24,7 +30,7 @@ return new class extends Migration
         Schema::create('ondemand_history_lines', function (Blueprint $table) {
             $table->id();
             $table->foreignId('import_id')->constrained('ondemand_imports')->cascadeOnDelete();
-            $table->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('company_id');
             $table->unsignedSmallInteger('source_year');
             $table->unsignedInteger('source_row_number');
             $table->string('order_number', 64)->nullable();

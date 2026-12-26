@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class OndemandHistoryLine extends Model
 {
+    use UsesEstimateConnection;
+
     public $timestamps = false;
 
     protected $guarded = ['id'];

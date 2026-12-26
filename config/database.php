@@ -19,6 +19,9 @@ return [
     // Use the environment DB_CONNECTION by default; prefer mysql when not set.
     'default' => env('DB_CONNECTION', 'mysql'),
 
+    // オンデマンドの見積・精算の表を置く接続。MITSUMORI_DB_DATABASE がなければ本体と同じDB(null)
+    'estimate_connection' => env('MITSUMORI_DB_DATABASE') ? 'mitsumori' : null,
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections
@@ -89,6 +92,26 @@ return [
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 PDO::MYSQL_ATTR_SSL_CA => env('MGINBON_MYSQL_ATTR_SSL_CA'),
+            ]) : [],
+        ],
+
+        // 見積・精算(過去の明細を含む)専用。本体DBとは別に持つ。
+        'mitsumori' => [
+            'driver' => env('MITSUMORI_DB_CONNECTION', 'mysql'),
+            'host' => env('MITSUMORI_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('MITSUMORI_DB_PORT', env('DB_PORT', '3306')),
+            'database' => env('MITSUMORI_DB_DATABASE', ''),
+            'username' => env('MITSUMORI_DB_USERNAME', env('DB_USERNAME', 'root')),
+            'password' => env('MITSUMORI_DB_PASSWORD', env('DB_PASSWORD', '')),
+            'unix_socket' => env('MITSUMORI_DB_SOCKET', env('DB_SOCKET', '')),
+            'charset' => env('DB_CHARSET', 'utf8mb4'),
+            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => null,
+            'options' => extension_loaded('pdo_mysql') ? array_filter([
+                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
         ],
 
