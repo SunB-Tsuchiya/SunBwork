@@ -830,6 +830,17 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
 
         // 見積(サンエー印刷): 移植準備の仮ページ
         Route::inertia('estimates', 'SuperAdmin/Estimates/Index')->name('estimates.index');
+        // 見積の画面(見積アプリのHTMLをそのまま使う)と、その問い合わせ先
+        Route::prefix('estimates')->name('estimates.')->controller(\App\Http\Controllers\SuperAdmin\EstimateController::class)->group(function () {
+            Route::get('sheet', 'sheet')->name('sheet');
+            Route::get('{script}', 'script')->whereIn('script', ['chat.js', 'interpret.js'])->name('script');
+            Route::get('api/options', 'options')->name('options');
+            Route::get('api/suggest', 'suggest')->name('suggest');
+            Route::get('api/aliases', 'aliases')->name('aliases');
+            Route::post('api/learn', 'learn')->name('learn');
+            Route::post('api/prices', 'prices')->name('prices');
+            Route::post('api/basis', 'basis')->name('basis');
+        });
 
         // 会社管理
         Route::resource('companies', App\Http\Controllers\SuperAdmin\CompanyController::class);

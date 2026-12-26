@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>御見積書</title>
+<style>
+  @page { size:A4 portrait; margin:8mm; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#e5e7eb; color:#000; font-family:"MS PGothic","Yu Gothic","Meiryo",sans-serif; font-size:11px; }
+  .bar { position:sticky; top:0; z-index:1; background:#1e3a5f; color:#fff; padding:8px 16px; display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; font-size:13px; }
+  .bar button { cursor:pointer; padding:5px 14px; border:0; border-radius:4px; background:#fff; color:#1e3a5f; font-weight:bold; }
+  .bar input[type=date] { width:auto; background:#fff; height:auto; }
+  .helper { width:194mm; margin:10px auto 0; background:#fff; border-radius:6px; padding:6px 10px; font-size:12px; }
+  .helper summary { cursor:pointer; font-weight:bold; }
+  .helper div { display:flex; flex-wrap:wrap; gap:6px 14px; margin:6px 0; align-items:center; }
+  .helper input { width:18mm; border:1px solid #cbd5e1; padding:2px 4px; height:auto; }
+  .helper select { width:auto; height:auto; border:1px solid #cbd5e1; }
+  .paper { width:194mm; margin:10px auto; background:#fff; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  .title { display:grid; grid-template-columns:1fr auto 1fr; align-items:end; border-bottom:2px solid #000; padding:2mm 0 1mm; }
+  .title h1 { margin:0; font-size:20px; letter-spacing:.5em; }
+  .title .date { justify-self:end; }
+  .title .rough { font-size:12px; padding-left:4mm; }
+  .head { display:grid; grid-template-columns:123mm 1fr; margin:4mm 0 0; }
+  .company { text-align:center; line-height:1.9; }
+  .company b { font-size:15px; }
+  table { border-collapse:collapse; table-layout:fixed; width:100%; }
+  td { border:1px solid #000; height:4.3mm; padding:0 1mm; overflow:hidden; white-space:nowrap; vertical-align:middle; }
+  td.lab { text-align:center; white-space:pre-line; line-height:1.3; }
+  td.num { text-align:right; }
+  .sum td { border-top:2px solid #000; }
+  .sum td.blank { border-right:0; }
+  .flex { display:flex; align-items:center; gap:2px; min-width:0; }
+  input, select { font:inherit; border:0; background:transparent; padding:0; width:100%; min-width:0; height:4mm; }
+  input[type=checkbox] { width:auto; height:auto; }
+  input:focus, select:focus { outline:1px solid #2563eb; background:#eff6ff; }
+  select { cursor:pointer; }
+  input.n { text-align:right; }
+  .s { width:9mm; flex:none; }
+  .t { width:6mm; flex:none; }
+  .m { width:14mm; flex:none; }
+  tr.blockstart td { border-top:2px solid #000; }
+  input.manual { color:#1d4ed8; }
+  select.d { appearance:none; text-align:center; text-align-last:center; }
+  @media screen { select.d { background:#eef2f7; border-radius:2px; } }
+  input.missing { background:#fef3c7; }
+  .unit { flex:none; }
+  .grow { flex:1; }
+  .block { margin-top:-1px; }
+  .grand { font-weight:bold; font-size:12px; }
+  textarea { width:100%; height:24mm; border:0; resize:none; font:inherit; }
+  .add { display:block; margin:2px auto; font-size:10px; border:1px dashed #94a3b8; background:#fff; border-radius:3px; cursor:pointer; padding:0 6px; }
+  #savedDialog { width:min(900px, 92vw); border:1px solid #1e3a5f; border-radius:8px; font-size:13px; }
+  .dhead { display:flex; gap:10px; align-items:center; margin-bottom:8px; }
+  .dhead input { flex:1; border:1px solid #cbd5e1; height:auto; padding:4px; }
+  #savedTable td { height:auto; padding:4px 6px; font-size:13px; }
+  .warnings { color:#fde68a; font-weight:bold; cursor:pointer; }
+  #basis { position:fixed; z-index:3; width:520px; max-height:70vh; overflow:auto; background:#fff; border:2px solid #1e3a5f; border-radius:8px; padding:10px; font-size:13px; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  #basis[hidden] { display:none; }
+  #basis p { margin:4px 0; }
+  #basis td { height:auto; padding:2px 5px; font-size:12px; }
+  #basis td.wrap { white-space:normal; }
+  #basis .dhead b { flex:1; }
+  #similarDialog { width:min(1100px, 96vw); border:1px solid #1e3a5f; border-radius:8px; font-size:13px; }
+  #similarForm input, #similarForm select { border:1px solid #cbd5e1; height:auto; padding:4px; width:auto; }
+  #similarTable td { height:auto; padding:4px 6px; font-size:13px; white-space:normal; }
+  #hikeDialog { width:min(900px, 96vw); border:1px solid #1e3a5f; border-radius:8px; font-size:13px; }
+  #hikeDialog input { border:1px solid #cbd5e1; height:auto; padding:4px; }
+  #hikeDialog td { height:auto; padding:3px 6px; font-size:13px; white-space:normal; }
+  #plansDialog { border:1px solid #1e3a5f; border-radius:8px; font-size:13px; min-width:min(700px, 92vw); }
+  #plansTable td { height:auto; padding:4px 8px; font-size:13px; }
+  .helper .cond { flex-basis:100%; border-top:1px dashed #cbd5e1; padding-top:4px; }
+  .hint { width:194mm; margin:0 auto 16px; font-size:12px; color:#374151; line-height:1.7; }
+  @media screen {
+    .paper, .helper, .hint { zoom:var(--z, 1.5); }
+    /* 会話中はページ全体を動かさず、見積書と会話欄を別々にスクロールする */
+    body.chatting { overflow:hidden; }
+    body { padding-bottom:44px; }
+    .tabs { position:fixed; left:0; right:0; bottom:0; height:40px; z-index:2; display:flex; gap:4px; align-items:center; padding:0 10px; background:#cbd5e1; overflow-x:auto; white-space:nowrap; }
+    .tabs button { font:inherit; font-size:13px; cursor:pointer; border:1px solid #94a3b8; background:#f1f5f9; border-radius:4px; padding:4px 12px; }
+    .tabs button.on { background:#1e3a5f; color:#fff; font-weight:bold; }
+    body.chatting .tabs { right:360px; }
+    body.chatting .work { position:fixed; left:0; right:360px; top:var(--bar, 45px); bottom:40px; overflow:auto; overscroll-behavior:contain; }
+    .chat { position:fixed; right:0; bottom:0; width:360px; display:flex; flex-direction:column; background:#f8fafc; border-left:2px solid #1e3a5f; font-size:14px; }
+    .chat[hidden] { display:none; }
+    .chatbar { display:flex; gap:8px; align-items:center; padding:8px; border-bottom:1px solid #cbd5e1; }
+    .chatbar b { flex:1; }
+    .chatlog { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:10px; display:flex; flex-direction:column; gap:8px; }
+    .chat button, .chat select, .chat input { font:inherit; border:1px solid #94a3b8; border-radius:6px; background:#fff; height:auto; width:auto; padding:6px 10px; cursor:pointer; }
+    .chat input { width:90px; cursor:text; }
+    .chat small { display:block; font-size:11px; color:#64748b; }
+    .msg { align-self:flex-start; background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:6px 10px; max-width:92%; }
+    .msg.now { border:2px solid #1e3a5f; font-weight:bold; }
+    .msg.now small { font-weight:normal; }
+    .chat .me { align-self:flex-end; background:#dbeafe; border-color:#bfdbfe; }
+    .choices, .foot { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+    .chat .choices button.on { background:#1e3a5f; color:#fff; }
+    .chat button.on small { color:#cbd5e1; }
+    .chat button.next { background:#1e3a5f; color:#fff; }
+    .chat button.skip { border-style:dashed; color:#475569; }
+    .chatentry { display:flex; gap:6px; padding:8px; border-top:1px solid #cbd5e1; }
+    .chatentry[hidden] { display:none; }
+    .chat .chatentry input { flex:1; width:auto; min-width:0; }
+    tr.flash td { background:#fde68a; transition:background .3s; }
+  }   /* 画面だけ150%。印刷は等倍のまま */
+  @media print {
+    body { background:#fff; }
+    .bar, .hint, .helper, .chat, .tabs, #plansDialog, #similarDialog, #hikeDialog, #basis { display:none !important; }
+    .paper { margin:0; box-shadow:none; zoom:var(--pz, 1); }
+    #savedDialog { display:none; }
+    .screen-only, .flat-off { display:none !important; }
+    select { appearance:none; }
+    tr.unused td.preset > * { visibility:hidden; }
+    input.manual { color:#000; }
+    input.missing { background:transparent; }
+    input::placeholder { color:transparent; }
+    input[type=date]::-webkit-calendar-picker-indicator { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="print">印刷 / PDFに保存</button>
+  <button id="reset">新しい見積</button>
+  <button id="similarBtn">似た仕事から作る</button>
+  <button id="saveBtn">保存</button>
+  <button id="listBtn">保存一覧</button>
+  <button id="refresh" title="全部の行の単価を、いまの実績で引き直します">単価を引き直す</button>
+  <button id="hikeBtn">用紙の値上げ</button>
+  <label><input type="checkbox" id="rough"> 「概算」と表示する</label>
+  <label>実績の基準日 <input type="date" id="asof"></label>
+  <span id="status"></span>
+  <span id="warn" class="warnings"></span>
+</div>
+<dialog id="savedDialog">
+  <div class="dhead"><b>保存した見積</b><input id="savedFilter" placeholder="得意先・品名で絞り込み"><button id="savedClose">閉じる</button></div>
+  <table id="savedTable"></table>
+</dialog>
+<dialog id="similarDialog">
+  <div class="dhead"><b style="flex:1">似た過去の仕事から下書きを作る</b><button id="similarClose">閉じる</button></div>
+  <div class="dhead" id="similarForm"></div>
+  <p>選ぶと項目の構成と数量が入ります。単価は、いまの実績で引き直します(当時の単価は、単価の欄にマウスを置くと出ます)。</p>
+  <table id="similarTable"></table>
+</dialog>
+<dialog id="hikeDialog">
+  <div class="dhead"><b style="flex:1">用紙の値上げの登録</b><button id="hikeClose">閉じる</button></div>
+  <p>実施日より前の実績から引いた用紙の単価にだけ、率を掛けます。同じ紙に当てはまる登録は、全部掛け合わせます。手入力した単価は変わりません。</p>
+  <table id="hikeTable"></table>
+  <datalist id="hikeBrands"></datalist>
+  <p><button id="hikeAdd">行を追加</button> <button id="hikeSave">登録して単価を引き直す</button> <span id="hikeMsg"></span></p>
+</dialog>
+<dialog id="plansDialog">
+  <div class="dhead"><b style="flex:1">案の比較</b><button id="plansClose">閉じる</button></div>
+  <table id="plansTable"></table>
+</dialog>
+<div id="basis" class="screen-only" hidden></div>
+<div class="tabs" id="tabs"></div>
+<div class="work">
+<details class="helper" id="helper">
+  <summary>台数・連数の計算条件(入れておくと、部数を変えたとき自動で計算し直します)</summary>
+  <div id="helperIn"></div>
+</details>
+<div class="paper" id="paper"></div>
+<details class="helper" id="compare">
+  <summary>本物の見積と比べる(印刷には出ません)</summary>
+  <div id="compareIn"></div>
+</details>
+<div class="hint">
+  項目を選ぶと、過去の実績から単価が入ります(試作の近似値で、正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
+  項目が空の行は、上の項目の続き(再校など)として単価を引きます。一覧にないものは「手入力…」を選びます。制作・製版は、色数か台数を入れた行が計算されます。<br>
+  PDFにするときは、印刷画面の送信先で「PDFに保存」を選び、用紙はA4縦、「ヘッダーとフッター」はオフにしてください。
+</div>
+</div>
+<script>
+// 区分ごとの最初の行数(元の見積書と同じ)
+const ROWS = { production: 10, plate: 7, print: 7, paper: 7, finishing: 10 };
+const SIZES = ["A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "B5", "B6",
+  "はがき(100×148)", "名刺(55×91)", "長3封筒(120×235)", "角2封筒(240×332)"];
+const BANS = ["菊", "46", "BT", "AY", "K", "L"];
+// 制作・製版は5行ずつの区切り(RIP / 本機校正・本紙校正)。項目名の初期値は行番号で指定
+const BLOCK = 5, PRESET = { 0: "RIP", 5: "本機校正", 7: "本紙校正" };
+const ROUNDS = ["初校", "再校", "3校", "念校", "責了", "初校+再校"];
+const UNITS = ["部", "台", "枚", "冊", "セット", "本", "箇所", "式"];
+// 数字の欄の候補(一覧にない値は「手入力…」)
+const range = n => Array.from({ length: n }, (_, i) => String(i + 1));
+const COLORS = range(8), UNIT_COUNTS = range(16), CUTS = range(8);
+const QTYS = ["100", "200", "300", "500", "1000", "1500", "2000", "3000", "5000", "10000"];
+const INKS = ["4c／4c", "4c／0c", "4c／1c", "1c／1c", "1c／0c"];
+const MANUAL = "手入力…", CUSTOM = "カスタム…";
+
+const $ = s => document.querySelector(s);
+const CSRF = $('meta[name="csrf-token"]')?.content;   // SunBworkで開いたときだけある
+const JSON_HEADERS = { "Content-Type": "application/json", Accept: "application/json", ...(CSRF ? { "X-CSRF-TOKEN": CSRF } : {}) };
+for (const id of window.ESTIMATE_OFF || []) document.getElementById(id).hidden = true;   // まだ使えない機能のボタン
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const num = v => { const x = parseFloat(String(v ?? "").replace(/[,，\s]/g, "")); return Number.isFinite(x) ? x : 0; };
+const has = v => v !== undefined && v !== null && v !== "";
+const round = x => Math.sign(x) * Math.round(Math.abs(x));
+const comma = x => x.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
+
+function newModel() {
+  const m = { date: new Date().toLocaleDateString("sv-SE"), rough: true, asof: "", client: "", title: "", size: "A4", color: "", copies: "", process: "",
+    person: "", memo: "", freight: {}, adjust: "", helper: { pages: "", imposition: "", sides: "2", cut: "2", spare: "0", percent: "0" } };
+  for (const [k, n] of Object.entries(ROWS)) m[k] = Array.from({ length: n }, () => ({}));
+  for (const [i, name] of Object.entries(PRESET)) m.production[i].name = name;
+  for (const [i, r] of [[0, "初校"], [1, "再校"], [5, "初校"], [6, "再校"], [7, "初校"], [8, "再校"]]) m.production[i].size = r;
+  return m;
+}
+// 1件の見積は案(サイズ違い・部数違い)の集まり。model は今開いている案
+const newId = () => Math.random().toString(36).slice(2, 8);
+function loadDoc() {
+  const saved = JSON.parse(sessionStorage.getItem("sheetDoc") || "null");
+  if (saved) return saved;
+  const old = JSON.parse(sessionStorage.getItem("sheetModel4") || "null");
+  return { id: "", active: 0, plans: [old || newModel()] };
+}
+const doc = loadDoc();
+const model = doc.plans[doc.active];
+model.pid ||= newId();
+model.calc ||= [];
+if (model.copies && !model.copiesApplied) model.copiesApplied = model.copies;
+model.sizeApplied ||= model.size;
+let switching = false;   // 案を切り替えて読み直す間は、書き込まない
+function save() {
+  if (switching) return;
+  for (const plan of doc.plans) for (const k of ["client", "title", "person"]) plan[k] = model[k];   // 得意先などは全部の案で共通
+  sessionStorage.setItem("sheetDoc", JSON.stringify(doc));
+}
+let opts = { production: [], plate: [], print: [], paper: [], finishing: [], destination: [] };
+
+// ---- 計算 ----
+const calc = {
+  production: r => num(r.colors) * num(r.units) * num(r.price),
+  plate: r => (num(r.colors) + num(r.extra)) * num(r.units) * num(r.price),
+  print: r => (num(r.colors) + num(r.extra)) * num(r.units) * num(r.price) * (r.perSheet ? num(r.qty) : 1),
+  paper: r => (r.sheetPrice ? 1000 : num(r.kg)) * num(r.reams) * num(r.price),
+  finishing: r => (r.flat ? 1 : num(r.qty)) * num(r.price),
+};
+const lineAmount = (sec, r) => has(r.over) ? num(r.over) : has(r.price) ? round(calc[sec](r)) : 0;
+let cells = [], sums = {}, freightInput;
+
+// 項目名が空の行は、上にある直近の項目の続き
+function itemName(sec, i) {
+  const top = sec === "production" && i >= BLOCK ? BLOCK : 0;   // 制作は区切りの中だけで引き継ぐ
+  for (let k = i; k >= top; k--) if (model[sec][k].name) return model[sec][k].name;
+  return "";
+}
+function used(sec, r) {
+  const keys = { production: ["colors", "units"], plate: ["colors", "units"], print: ["colors", "units"], paper: ["reams"], finishing: ["qty"] }[sec];
+  // 制作は項目名が最初から入っているので、色数か台数が入った行だけを対象にする
+  return (sec !== "production" && !!r.name) || keys.some(k => has(r[k]));
+}
+
+function recalc() {
+  const total = {};
+  for (const sec of Object.keys(ROWS)) total[sec] = model[sec].reduce((a, r) => a + lineAmount(sec, r), 0);
+  for (const c of cells) {
+    const r = c.row, a = lineAmount(c.sec, r);
+    if (document.activeElement !== c.amount) c.amount.value = has(r.over) || a !== 0 ? comma(a) : "";
+    if (document.activeElement !== c.price) c.price.value = has(r.price) ? comma(num(r.price)) : "";
+    c.amount.classList.toggle("manual", has(r.over));
+    c.price.classList.toggle("manual", !!r.manual);
+    c.price.classList.toggle("missing", used(c.sec, r) && !!itemName(c.sec, c.i) && !has(r.price) && !has(r.over));
+    c.price.title = [r.info, r.past].filter(Boolean).join(" / ");
+  }
+  // 使っていない項目の名前と回は、印刷に出さない(名前のある行から次の名前の手前までが1項目)
+  const rows = cells.filter(c => c.sec === "production"), groups = [];
+  for (const c of rows) {
+    if (c.i === 0 || c.i === BLOCK || c.row.name) groups.push([]);
+    groups.at(-1).push(c);
+  }
+  for (const g of groups) {
+    const idle = !g.some(c => used(c.sec, c.row) || lineAmount(c.sec, c.row));
+    g.forEach(c => c.price.closest("tr").classList.toggle("unused", idle));
+  }
+  const f = model.freight;
+  if (document.activeElement !== freightInput) freightInput.value = has(f.price) ? comma(num(f.price)) : "";
+  freightInput.classList.toggle("manual", !!f.manual);
+  freightInput.title = f.info || "";
+  const prod = total.production, press = total.plate + total.print + total.paper, fin = total.finishing;
+  const sub = prod + press + fin, sum = sub + num(f.price) + num(model.adjust), tax = round(sum * 0.1);
+  const values = { prod, press, fin, sub, sum, tax, gross: sum + tax };
+  for (const [k, e] of Object.entries(sums)) e.textContent = comma(values[k]);
+  $("#paper").dataset.sum = comma(sum);
+  $("#status").textContent = sum > 0 ? `目安の幅(過去の検証で8割が収まる範囲): ${comma(round(sum * .76))} 〜 ${comma(round(sum * 1.16))} 円` : "";
+  const doubled = num(f.price) && model.finishing.some(r => DELIVERY.test(r.name || "") && lineAmount("finishing", r));
+  $("#warn").textContent = [model.notice, doubled ? "注意: 加工の配送と運賃の両方に金額があります(二重になっていないか確認してください)" : ""].filter(Boolean).join(" / ");
+  drawTabs();
+  compare(values);
+  save();
+}
+
+// ---- 部数・サイズを変えたとき ----
+function quantityFor(c, copies) {
+  const per = num(c.imposition) * num(c.sides), pages = num(c.pages), cut = num(c.cut);
+  if (!(copies > 0 && pages > 0 && per > 0 && cut > 0)) return null;
+  const units = Math.max(1, Math.ceil(pages / per)), main = Math.ceil(copies * pages / per);
+  const spare = num(c.spare) * units + Math.ceil(main * num(c.percent) / 100);
+  return { units, main, spare, sheets: main + spare, reams: Math.ceil((main + spare) / cut) / 1000 };
+}
+// 通し枚数・連数・部数と同じ加工数量を直す。手で直した欄は残す
+function applyCopies() {
+  const before = num(model.copiesApplied), now = num(model.copies);
+  if (now) model.copiesApplied = model.copies;
+  if (!before || !now || before === now) return;
+  const kept = [], scaled = [];
+  for (let i = 0; i < Math.max(model.print.length, model.paper.length); i++) {
+    const c = model.calc[i], a = c && quantityFor(c, before), b = c && quantityFor(c, now);
+    for (const [r, key, value] of [[model.print[i], "qty", q => Math.ceil(q.sheets / q.units)], [model.paper[i], "reams", q => q.reams]]) {
+      if (!r || !has(r[key])) continue;
+      if (!a) { r[key] = String(Math.round(num(r[key]) * now / before * 1000) / 1000); scaled.push(i + 1); }
+      else if (num(r[key]) === value(a)) r[key] = String(value(b));
+      else kept.push(i + 1);
+    }
+  }
+  for (const r of model.finishing) if (num(r.qty) === before && r.unit !== "台") r.qty = String(now);
+  const rows = list => [...new Set(list)].join("・");
+  const overridden = Object.keys(ROWS).some(sec => model[sec].some(r => has(r.over)));
+  model.notice = [`部数を ${comma(before)} → ${comma(now)} に変えて数量を直しました。`,
+    scaled.length ? `計算条件がない${rows(scaled)}行目は部数の比で直したので確認してください。` : "",
+    kept.length ? `手で直した${rows(kept)}行目の数量はそのままです。` : "",
+    overridden ? "金額を手入力した行はそのままです。" : "", "(押すと消えます)"].join("");
+}
+function sizeChanged() {
+  if (model.size && model.sizeApplied && model.size !== model.sizeApplied && ["plate", "print", "paper"].some(sec => model[sec].some(r => r.name)))
+    model.notice = "サイズを変えました。面付・印刷機・用紙・台数を確認してください。(押すと消えます)";
+}
+
+// ---- 案のタブ ----
+const planLabel = (m, i) => `案${i + 1}: ${m.size || "サイズ未定"}${num(m.copies) ? ` ${comma(num(m.copies))}部` : ""}`;
+function planTotal(m) {
+  const lines = Object.keys(ROWS).reduce((a, sec) => a + m[sec].reduce((b, r) => b + lineAmount(sec, r), 0), 0);
+  return lines + num(m.freight.price) + num(m.adjust);
+}
+function switchTo(index) {
+  save();
+  doc.active = index;
+  sessionStorage.setItem("sheetDoc", JSON.stringify(doc));
+  switching = true;
+  location.reload();
+}
+function drawTabs() {
+  const button = (label, fn, cls = "") => { const b = el("button", cls, label); b.onclick = fn; return b; };
+  const tabs = doc.plans.map((m, i) => button(planLabel(m, i), () => { if (i !== doc.active) switchTo(i); }, i === doc.active ? "on" : ""));
+  const add = button("+ 複製して別の案", () => {
+    save();
+    doc.plans.splice(doc.active + 1, 0, { ...structuredClone(model), pid: newId(), actual: {}, notice: "" });
+    const next = doc.active + 1;
+    switching = true;
+    doc.active = next;
+    sessionStorage.setItem("sheetDoc", JSON.stringify(doc));
+    location.reload();
+  });
+  tabs.push(add);
+  if (doc.plans.length > 1) {
+    tabs.push(button("この案を削除", () => {
+      if (!confirm(`${planLabel(model, doc.active)} を削除しますか?`)) return;
+      doc.plans.splice(doc.active, 1);
+      doc.active = Math.max(0, doc.active - 1);
+      switching = true;
+      sessionStorage.setItem("sheetDoc", JSON.stringify(doc));
+      location.reload();
+    }), button("案の比較", showPlans));
+  }
+  $("#tabs").replaceChildren(...tabs);
+}
+function showPlans() {
+  const head = el("tr");
+  for (const h of ["案", "サイズ", "部数", "合計(税抜)", "税込", "1部あたり(税抜)"]) head.append(el("td", "lab", h));
+  const rows = doc.plans.map((m, i) => {
+    const sum = planTotal(m), copies = num(m.copies), tr = el("tr");
+    tr.append(el("td", "", `案${i + 1}`), el("td", "", m.size), el("td", "num", copies ? comma(copies) : ""), el("td", "num", comma(sum)),
+      el("td", "num", comma(sum + round(sum * 0.1))), el("td", "num", copies ? comma(Math.round(sum / copies * 10) / 10) : ""));
+    return tr;
+  });
+  $("#plansTable").replaceChildren(head, ...rows);
+  $("#plansDialog").showModal();
+}
+
+// ---- 単価の根拠 ----
+let basisFor = null;
+function closeBasis() { basisFor = null; $("#basis").hidden = true; }
+async function showBasis(input, row, request) {
+  if (!request.name) return closeBasis();
+  basisFor = input;
+  const res = await (await post("api/basis", { as_of: model.asof, size: model.size, row: fixThick([request])[0] })).json();
+  if (basisFor !== input || !input.isConnected) return;
+  const box = $("#basis");
+  const head = el("div", "dhead"), close = el("button", "", "閉じる");
+  close.onclick = closeBasis;
+  head.append(el("b", "", "単価の根拠"), close);
+  box.replaceChildren(head);
+  if (!res.found) box.append(el("p", "", "この条件の実績がありません。単価を手入力してください。"));
+  else {
+    const money = v => comma(Math.round(v * 100) / 100);
+    box.append(el("div", "", res.condition), el("p", "", `${res.method} = ${money(res.price)}(幅 ${money(res.low)}〜${money(res.high)}、全${res.total}件)`));
+    if (res.hike) box.append(el("p", "", `用紙の値上げを反映: ${res.hike.date}の単価 ${money(res.hike.base)} に ${res.hike.percent > 0 ? "+" : ""}${res.hike.percent}%`));
+    box.append(el("p", "", "年ごとの中央値(当時のまま): " + res.years.map(([y, v, n]) => `${y}年 ${money(v)}(${n}件)`).join(" → ")));
+    const t = el("table"), th = el("tr");
+    for (const h of ["日付", "単価", "品名", "サイズ", "部数", ""]) th.append(el("td", "lab", h));
+    t.append(th);
+    for (const x of res.recent) {
+      const tr = el("tr"), use = el("button", "", "この値を使う"), act = el("td");
+      use.onclick = () => {
+        Object.assign(row, { price: Math.round((x.adjusted ?? x.value) * 100) / 100, manual: true,
+          info: `${x.date}の実績の値を選択${x.adjusted ? "(値上げ反映)" : ""}` });
+        closeBasis(); recalc();
+      };
+      act.append(use);
+      tr.append(el("td", "", x.date), el("td", "num", money(x.value) + (x.adjusted ? ` → ${money(x.adjusted)}` : "")), el("td", "wrap", x.title), el("td", "", x.size), el("td", "num", x.copies ? comma(x.copies) : ""), act);
+      t.append(tr);
+    }
+    box.append(t);
+  }
+  box.hidden = false;
+  // 単価の欄の近くに出す(画面からはみ出さないように)
+  const at = input.getBoundingClientRect();
+  box.style.left = Math.max(8, at.left - box.offsetWidth - 8) + "px";
+  box.style.top = Math.max(8, Math.min(at.top - 40, window.innerHeight - box.offsetHeight - 48)) + "px";
+}
+addEventListener("mousedown", e => { if (basisFor && e.target !== basisFor && !$("#basis").contains(e.target)) closeBasis(); });
+addEventListener("keydown", e => { if (e.key === "Escape") closeBasis(); });
+
+// ---- 用紙の値上げの登録 ----
+const flat = s => String(s || "").normalize("NFKC").toLowerCase().replace(/\s/g, "");
+function hikeRow(h = {}) {
+  const tr = el("tr");
+  const input = (name, type, value, width) => {
+    const i = el("input");
+    Object.assign(i, { type, name, value: value ?? "" });
+    i.style.width = width;
+    const cell = el("td");
+    cell.append(i);
+    tr.append(cell);
+    return i;
+  };
+  input("date", "date", h.date, "36mm");
+  const rate = input("rate", "number", h.rate, "18mm");
+  rate.step = "0.5";
+  const brand = input("brand", "text", h.brand, "40mm");
+  brand.setAttribute("list", "hikeBrands");
+  brand.placeholder = "空欄は全部の紙";
+  const count = el("td"), memo = () => {
+    const names = [...new Set(opts.paper.map(p => p[0]))], n = names.filter(x => flat(x).includes(flat(brand.value))).length;
+    const today = new Date().toLocaleDateString("sv-SE"), date = tr.querySelector("[name=date]").value;
+    count.textContent = `${brand.value.trim() ? `${n}銘柄` : "全部"}${date > today ? "(まだ始まっていません)" : ""}`;
+  };
+  tr.append(count);
+  input("memo", "text", h.memo, "50mm");
+  const remove = el("button", "", "削除"), act = el("td");
+  remove.onclick = () => tr.remove();
+  act.append(remove);
+  tr.append(act);
+  tr.oninput = memo;
+  memo();
+  return tr;
+}
+async function showHikes() {
+  const list = await (await fetch("api/hikes")).json();
+  const head = el("tr");
+  for (const h of ["実施日", "率(%)", "対象の銘柄(含まれる言葉)", "当てはまる紙", "メモ(通知元など)", ""]) head.append(el("td", "lab", h));
+  $("#hikeTable").replaceChildren(head, ...list.map(hikeRow));
+  if (!list.length) $("#hikeTable").append(hikeRow());
+  $("#hikeBrands").replaceChildren(...[...new Set(opts.paper.map(p => p[0]))].map(n => Object.assign(el("option"), { value: n })));
+  $("#hikeMsg").textContent = "";
+  $("#hikeDialog").showModal();
+}
+async function saveHikes() {
+  const hikes = [...$("#hikeTable").querySelectorAll("tr")].slice(1)
+    .map(tr => Object.fromEntries([...tr.querySelectorAll("input")].map(i => [i.name, i.value])))
+    .filter(h => h.date || h.rate || h.brand || h.memo);
+  if (hikes.some(h => !h.date || !num(h.rate))) { $("#hikeMsg").textContent = "実施日と率(0以外)を入れてください。"; return; }
+  const res = await post("api/hikes", { hikes });
+  if (!res.ok) { $("#hikeMsg").textContent = (await res.json()).error || "登録できませんでした"; return; }
+  for (const plan of doc.plans) for (const r of plan.paper) if (!r.manual) delete r.sig;   // 全部の案の用紙を引き直す
+  $("#hikeDialog").close();
+  lookup();
+  save();
+}
+
+// ---- 似た過去の仕事から下書き ----
+function openSimilar() {
+  const q = { size: model.size || "", copies: model.copies || "", color: model.color || "", q: "" };
+  const form = $("#similarForm");
+  form.replaceChildren();
+  const add = (label, node) => { const l = el("label"); l.append(label + " ", node); form.append(l); };
+  const choice = (key, list) => {
+    const s = el("select");
+    for (const x of ["", ...list]) s.append(el("option", "", x));
+    if (q[key] && !list.includes(q[key])) s.append(el("option", "", q[key]));
+    s.value = q[key];
+    s.onchange = () => { q[key] = s.value; search(); };
+    return s;
+  };
+  const text = key => {
+    const i = el("input");
+    i.value = q[key];
+    i.onchange = () => { q[key] = i.value; search(); };
+    return i;
+  };
+  add("サイズ", choice("size", SIZES));
+  add("部数", Object.assign(numeric(text("copies")), { size: 8 }));
+  add("色数", choice("color", INKS));
+  add("品名・加工の言葉", text("q"));
+  const search = async () => {
+    const list = await (await fetch("api/similar?" + new URLSearchParams(q))).json();
+    const head = el("tr");
+    for (const h of ["日付", "品名", "サイズ", "部数", "色数", "加工", "当時の小計", "行数", ""]) head.append(el("td", "lab", h));
+    const rows = list.map(x => {
+      const tr = el("tr");
+      for (const v of [x.date, x.title, x.size, comma(x.copies), x.color, x.finishing]) tr.append(el("td", "", v));
+      tr.append(el("td", "num", comma(x.total)), el("td", "num", String(x.rows)));
+      const b = el("button", "", "下書きにする"), act = el("td");
+      b.onclick = async () => useDraft(await (await fetch("api/past/" + x.id)).json(), num(q.copies));
+      act.append(b);
+      tr.append(act);
+      return tr;
+    });
+    $("#similarTable").replaceChildren(head, ...(rows.length ? rows : [el("tr", "", "該当する仕事がありません。条件を減らしてください。")]));
+  };
+  $("#similarDialog").showModal();
+  search();
+}
+// 過去の仕事の行を、見積書の形にする
+function draftFrom(past, copies) {
+  const m = newModel();
+  const text = v => v ? String(Math.round(v * 1000) / 1000) : "";
+  const info = x => `当時の単価 ${comma(x.price)}(${past.date})`;
+  const lines = sec => past.lines.filter(x => x.sec === sec);
+  const fill = (sec, list) => { m[sec] = [...list, ...Array.from({ length: Math.max(0, ROWS[sec] - list.length) }, () => ({}))]; };
+
+  // 制作・製版: RIPは上の区切り、それ以外は下の区切り。項目名が空の行は上の行の続き
+  const upper = [], lower = [];
+  let current = "";
+  for (const x of lines("production")) {
+    current = x.name || current;
+    const words = x.remark.split(" ").filter(Boolean);
+    const round = words.findIndex(w => ROUNDS.includes(w) || SIZES.includes(w));
+    const row = { name: x.name, size: round >= 0 ? words.splice(round, 1)[0] : "", note: words.join(" "), past: info(x),
+      colors: text(x.mode === "gi_k" ? x.colors + x.extra : x.colors), units: text(x.units) };
+    (current === "RIP" ? upper : lower).push(row);
+  }
+  while (upper.length < BLOCK) upper.push({});
+  const overflow = upper.splice(BLOCK);
+  if (overflow.length) overflow[0].name ||= "RIP";
+  fill("production", [...upper, ...overflow, ...lower]);
+
+  fill("plate", lines("plate").map(x => ({ name: x.name, colors: text(x.colors), extra: text(x.extra), units: text(x.units), past: info(x) })));
+  fill("print", lines("print").map(x => ({ name: x.name, colors: text(x.colors), extra: text(x.extra), units: text(x.units), qty: text(x.t),
+    perSheet: x.price < 1000, past: info(x) })));
+  fill("paper", lines("paper").map(x => ({ name: x.name, ban: x.ban || "", note: x.check ? "要確認" : "", kg: x.thick ? String(num(x.thick)) : "", tunit: /μ|µ/.test(x.thick || "") ? "μ" : "kg",
+    reams: text(x.reams), sheetPrice: x.mode === "per_1000", past: info(x) })));
+  const dest = lines("finishing").find(x => x.dest);
+  fill("finishing", lines("finishing").filter(x => !x.dest).map(x => {
+    const words = x.remark.split(" ").filter(Boolean);
+    const unit = words.findIndex(w => UNITS.includes(w));
+    return { name: x.name, qty: text(x.quantity), unit: unit >= 0 ? words.splice(unit, 1)[0] : "", note: words.join(" "), flat: x.mode === "flat", past: info(x) };
+  }));
+  if (dest) m.freight = { dest: dest.dest };
+  else if (past.freight) m.freight = { price: past.freight, manual: true, info: `当時の運賃(${past.date})` };
+
+  Object.assign(m, { size: past.size, color: past.color, process: past.finishing, sizeApplied: past.size,
+    copiesApplied: String(past.copies || ""), copies: String(copies || past.copies || "") });
+  m.draftNote = [`${past.date}の「${past.title}」を下書きにしました。内容と数量を確認してください。`,
+    past.dropped ? `当時の行のうち${past.dropped}行は読み取れなかったため入っていません。` : "",
+    past.adjust ? "当時の調整額は入れていません。" : "",
+    !dest && past.freight ? "運賃は当時の金額です。" : ""].join("");
+  return m;
+}
+function useDraft(past, copies) {
+  const next = draftFrom(past, copies);
+  const blank = !Object.keys(ROWS).some(sec => model[sec].some(r => used(sec, r)));
+  save();
+  for (const k of ["client", "title", "person", "rough", "asof"]) next[k] = model[k];
+  next.pid = newId();
+  if (blank) doc.plans[doc.active] = next;   // 何も入っていない案ならそこに、入っていれば別の案に
+  else { doc.plans.splice(doc.active + 1, 0, next); doc.active++; }
+  switching = true;
+  sessionStorage.setItem("sheetDoc", JSON.stringify(doc));
+  location.reload();
+}
+
+// ---- 本物の見積と比べる ----
+const DELIVERY = /宅急便|宅配|便$|配送|発送|納品|運賃|送料|直送/;
+const COMPARE = [["prod", "制作・製版の小計"], ["press", "刷版・印刷・用紙の小計"], ["fin", "加工の小計"], ["sum", "合計(税抜)"]];
+const diffCells = {};
+function compareForm() {
+  model.actual ||= {};
+  for (const [key, label] of COMPARE) {
+    const l = el("label"), i = field(model.actual, key, "n"), d = diffCells[key] = el("span");
+    l.append(label + " 本物は ", i, " ", d);
+    $("#compareIn").append(l);
+  }
+}
+function compare(values) {
+  for (const [key] of COMPARE) {
+    const a = num(model.actual?.[key]), d = diffCells[key];
+    if (d) d.textContent = a ? `→ 差 ${comma(values[key] - a)}円 (${((values[key] / a - 1) * 100).toFixed(1)}%)` : "";
+  }
+}
+
+// ---- 保存と呼び出し ----
+const post = (url, body) => fetch(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
+async function saveEstimate() {
+  save();
+  const meta = { client: model.client, title: model.title, copies: doc.plans.map(m => m.copies || "-").join(" / "), total: doc.plans.map(m => comma(planTotal(m))).join(" / ") };
+  const res = await (await post("api/save", { id: doc.id || "", meta, model: { plans: doc.plans, active: doc.active } })).json();
+  if (res.error) return alert(res.error);
+  doc.id = res.id; save();
+  alert("保存しました。");
+}
+function clearChats() {
+  Object.keys(sessionStorage).filter(k => k.startsWith("chatState")).forEach(k => sessionStorage.removeItem(k));
+}
+function openDoc(next) {
+  switching = true;
+  sessionStorage.setItem("sheetDoc", JSON.stringify(next));
+  clearChats();
+  location.reload();
+}
+// 保存データは {plans, active}。案の機能より前に保存したものは1案だけ
+const asDoc = (data, id) => ({ id, active: 0, plans: data.plans || [data] });
+async function showSaved() {
+  const list = await (await fetch("api/saved")).json();
+  const draw = () => {
+    const word = $("#savedFilter").value.trim();
+    const head = el("tr");
+    for (const h of ["保存日時", "得意先", "品名", "部数", "合計(税抜)", ""]) head.append(el("td", "lab", h));
+    const rows = list.filter(x => !word || `${x.client} ${x.title}`.includes(word)).map(x => {
+      const tr = el("tr");
+      for (const v of [x.saved_at, x.client, x.title, x.copies, x.total]) tr.append(el("td", "", v));
+      const act = el("td");
+      const button = (label, fn) => { const b = el("button", "", label); b.onclick = fn; act.append(b, " "); };
+      const read = async () => (await (await fetch("api/saved/" + x.id)).json()).model;
+      button("開く", async () => { if (confirm("いまの入力を消して、この見積を開きますか?(未保存の内容は失われます)")) openDoc(asDoc(await read(), x.id)); });
+      button("複製", async () => {
+        if (!confirm("この見積をコピーして、新しい見積にしますか?")) return;
+        const next = asDoc(await read(), "");
+        for (const m of next.plans) Object.assign(m, { actual: {}, date: new Date().toLocaleDateString("sv-SE") });
+        openDoc(next);
+      });
+      button("削除", async () => {
+        if (!confirm("この保存した見積を削除しますか?元に戻せません。")) return;
+        await post("api/delete", { id: x.id });
+        list.splice(list.indexOf(x), 1);
+        if (doc.id === x.id) doc.id = "";
+        draw(); save();
+      });
+      tr.append(act);
+      return tr;
+    });
+    $("#savedTable").replaceChildren(head, ...rows);
+  };
+  $("#savedFilter").oninput = draw;
+  draw();
+  $("#savedDialog").showModal();
+}
+
+// ---- 単価の引き当て ----
+let timer, seq = 0;
+function lookup() { clearTimeout(timer); timer = setTimeout(fetchPrices, 250); }
+async function fetchPrices() {
+  const targets = [], rows = [];
+  for (const sec of Object.keys(ROWS)) model[sec].forEach((r, i) => {
+    if (r.manual) return;
+    const name = itemName(sec, i);
+    if (!used(sec, r) || !name) { delete r.price; delete r.info; delete r.sig; return; }
+    const req = requestFor(sec, r, i);
+    const sig = signature(req);
+    if (r.sig === sig) return;   // 条件が同じ行は引き直さない(保存した単価や手で切り替えた計算方法を保つ)
+    targets.push([sec, r, sig]);
+    rows.push(req);
+  });
+  if (!model.freight.manual) {
+    const req = { sec: "freight", name: model.freight.dest }, sig = signature(req);
+    if (!model.freight.dest) { delete model.freight.price; delete model.freight.info; delete model.freight.sig; }
+    else if (model.freight.sig !== sig) { targets.push(["freight", model.freight, sig]); rows.push(req); }
+  }
+  const mine = ++seq;
+  if (!rows.length) { recalc(); return; }
+  const res = await (await fetch("api/prices", { method: "POST", headers: JSON_HEADERS,
+    body: JSON.stringify({ as_of: model.asof, size: model.size, rows: fixThick(rows) }) })).json();
+  if (mine !== seq) return;   // 後から送った分を優先
+  if (!Array.isArray(res)) { $("#status").textContent = "単価を引けませんでした。ページを読み込み直してください。"; return; }
+  targets.forEach(([sec, r, sig], k) => {
+    const x = res[k];
+    r.sig = sig;
+    if (!x) { delete r.price; r.info = "実績がありません。単価を手入力してください"; return; }
+    r.price = Math.round(x.price * 100) / 100;
+    r.info = `直近${x.count}件 / 単価の範囲 ${comma(x.low)}〜${comma(x.high)}`;
+    if (sec === "print") r.perSheet = x.perSheet;
+    if (sec === "paper") r.sheetPrice = x.sheetPrice;
+    if (x.hike) r.info = `値上げ反映 ${x.hike.percent > 0 ? "+" : ""}${x.hike.percent}%(${x.hike.date}の単価 ${comma(Math.round(x.hike.base * 100) / 100)})`;
+    if (sec === "finishing") r.flat = x.flat;
+  });
+  syncModes();
+  recalc();
+}
+const requestFor = (sec, r, i) => ({ sec, name: itemName(sec, i), ban: r.ban || "", thick: has(r.kg) ? `${num(r.kg)}${r.tunit || "kg"}` : "",
+  qty: num(sec === "finishing" ? (r.qty || model.copies) : r.qty) });
+const signature = req => JSON.stringify([req, model.size, model.asof]);
+// 実績の厚みは「135kg」「150μ」のような文字なので、同じ数値の実績の表記に合わせる
+function fixThick(rows) {
+  const unitOf = s => /kg|ｋｇ/i.test(s) ? "kg" : /μ|µ/.test(s) ? "μ" : "";
+  for (const r of rows) {
+    if (r.sec !== "paper" || !r.thick) continue;
+    const hit = opts.paper.find(p => p[0] === r.name && p[1] === r.ban && num(p[2]) === num(r.thick) && unitOf(p[2]) === unitOf(r.thick));
+    if (hit) r.thick = hit[2];
+  }
+  return rows;
+}
+
+// ---- 入力欄の部品 ----
+// 数字の欄は、全角で打っても半角にして、数字以外を取り除く
+const toHalf = v => v.normalize("NFKC").replace(/[ー−‐―]/g, "-").replace(/。/g, ".").replace(/[^0-9.\-]/g, "");
+function numeric(i) { i.dataset.num = "1"; i.inputMode = "decimal"; return i; }
+function clean(i) { const v = toHalf(i.value); if (v !== i.value) i.value = v; }
+document.addEventListener("input", e => { if (e.target.dataset.num && !e.isComposing) clean(e.target); }, true);
+document.addEventListener("compositionend", e => {   // 日本語入力は確定したときに変換する
+  if (!e.target.dataset.num) return;
+  clean(e.target);
+  e.target.dispatchEvent(new Event("input"));
+}, true);
+function field(obj, key, cls = "", after = () => {}, type = "text") {
+  const i = el("input", cls);
+  i.type = type; i.value = obj[key] ?? "";
+  if (cls.split(" ").includes("n")) numeric(i);
+  i.oninput = () => { obj[key] = i.value; after(); recalc(); };
+  return i;
+}
+// 一覧から選ぶ欄。「手入力…」を選ぶと自由入力に切り替わる
+function pick(obj, key, list, cls, after, isNum) {
+  const box = el("span", "flex " + cls);
+  const draw = focus => {
+    const v = obj[key] ?? "";
+    if (obj["free_" + key] || (v && !list.includes(v))) {
+      const i = el("input", isNum ? "n" : "");
+      if (isNum) numeric(i);
+      i.value = v;
+      i.oninput = () => { obj[key] = i.value; recalc(); };
+      i.onchange = () => { after(); recalc(); };   // 入力の確定後に反映(日本語変換の途中で描き直さない)
+      i.onblur = () => { if (!i.value) { delete obj["free_" + key]; draw(); } };
+      box.replaceChildren(i);
+      if (focus) i.focus();
+      return;
+    }
+    const s = el("select", isNum ? "d" : "");
+    for (const x of ["", ...list, MANUAL]) s.append(el("option", "", x));
+    s.value = v;
+    s.onchange = () => {
+      if (s.value === MANUAL) { obj["free_" + key] = true; obj[key] = ""; draw(true); }
+      else obj[key] = s.value;
+      after(); recalc();
+    };
+    box.replaceChildren(s);
+  };
+  draw();
+  return box;
+}
+// サイズ: 定型から選ぶか、カスタムで幅×高さ(mm)
+function sizePick(obj, key, after) {
+  const box = el("span", "flex");
+  const draw = () => {
+    const v = obj[key] ?? "";
+    if (obj["custom_" + key] || (v && !SIZES.includes(v))) {
+      const m = String(v).match(/^(\d*)×(\d*)/) || [, "", ""];
+      const w = numeric(el("input", "n")), h = numeric(el("input", "n"));
+      w.value = m[1]; h.value = m[2]; w.placeholder = "幅"; h.placeholder = "高さ";
+      w.title = h.title = "mmで入力(両方消すと一覧に戻ります)";
+      w.oninput = h.oninput = () => { obj[key] = w.value || h.value ? `${w.value}×${h.value}mm` : ""; after(); recalc(); };
+      w.onchange = h.onchange = () => { if (!w.value && !h.value) { delete obj["custom_" + key]; draw(); } };
+      box.replaceChildren(w, el("span", "unit", "×"), h, el("span", "unit", "mm"));
+      return;
+    }
+    const s = el("select");
+    for (const x of ["", ...SIZES, CUSTOM]) s.append(el("option", "", x));
+    s.value = v;
+    s.onchange = () => {
+      if (s.value === CUSTOM) { obj["custom_" + key] = true; obj[key] = ""; draw(); }
+      else obj[key] = s.value;
+      after(); recalc();
+    };
+    box.replaceChildren(s);
+  };
+  draw();
+  return box;
+}
+// 単価の欄: 手で入れたら自動で上書きしない。消すと自動に戻る
+function priceField(obj) {
+  const i = numeric(el("input", "n"));
+  i.onfocus = () => { i.value = has(obj.price) ? obj.price : ""; };
+  i.oninput = () => {
+    if (i.value === "") { delete obj.manual; delete obj.price; delete obj.info; delete obj.sig; lookup(); }
+    else { obj.manual = true; obj.price = i.value; obj.info = "手入力"; }
+    recalc();
+  };
+  i.onblur = () => recalc();
+  return i;
+}
+const unit = t => el("span", "unit", t);
+function flex(...items) { const d = el("div", "flex"); d.append(...items); return d; }
+function td(content, cls, span) {
+  const c = el("td", cls);
+  if (span) c.colSpan = span;
+  if (content !== undefined) c.append(content);
+  return c;
+}
+function table(widths) {
+  const t = el("table", "block"), g = el("colgroup");
+  widths.forEach(w => { const c = el("col"); c.style.width = w + "mm"; g.append(c); });
+  t.append(g);
+  return t;
+}
+function modeSelect(value, items, width, onchange) {
+  const s = el("select", "screen-only unit");
+  s.style.width = width;
+  for (const [v, label] of items) { const o = el("option", "", label); o.value = v; s.append(o); }
+  s.value = value;
+  s.onchange = () => { onchange(s.value); recalc(); };
+  return s;
+}
+let modeSyncs = [];
+const syncModes = () => modeSyncs.forEach(f => f());
+
+// ---- 区分ごとの「中の欄」 ----
+function colorsUnits(r, withExtra) {
+  const w = withExtra ? "t" : "s";
+  const choose = (key, list) => pick(r, key, list, w, lookup, true);
+  const parts = [choose("colors", COLORS)];
+  if (withExtra) parts.push(unit("+"), choose("extra", COLORS));
+  parts.push(unit("c ×"), choose("units", UNIT_COUNTS), unit("台"));
+  return flex(...parts);
+}
+// 用紙の銘柄・判・厚み。上の用紙欄と用紙の行で同じ内容を使う
+function paperPicks(r) {
+  const changed = () => { render(); lookup(); };
+  const brands = [...new Set(opts.paper.map(p => p[0]))];
+  const found = opts.paper.filter(p => (!r.name || p[0] === r.name) && (!r.ban || p[1] === r.ban));
+  const thicks = [...new Set(found.map(p => String(num(p[2]))))].sort((a, b) => a - b);
+  const unitFromHistory = () => {
+    const hit = found.find(p => String(num(p[2])) === r.kg);
+    if (hit) r.tunit = /μ|µ/.test(hit[2]) ? "μ" : "kg";
+    changed();
+  };
+  const tunit = el("select", "d"); tunit.style.width = "7mm"; tunit.style.flex = "none";
+  for (const u of ["kg", "μ"]) tunit.append(el("option", "", u));
+  tunit.value = r.tunit || "kg";
+  tunit.onchange = () => { r.tunit = tunit.value; changed(); };
+  return [pick(r, "name", brands, "grow", changed), pick(r, "ban", BANS, "m", changed), pick(r, "kg", thicks, "m", unitFromHistory, true), tunit];
+}
+// 項目を選んだら、空欄の色数・台数に 4色・1台 を入れる
+function chosen(r) {
+  return () => {
+    if (r.name) { if (!has(r.colors)) r.colors = "4"; if (!has(r.units)) r.units = "1"; render(); }
+    lookup();
+  };
+}
+
+const CELLS = {
+  production: r => [
+    td(pick(r, "name", opts.production, "grow", chosen(r))),
+    td(pick(r, "size", ROUNDS, "grow", () => {})),
+    td(colorsUnits(r, false))],
+  plate: r => [
+    td(pick(r, "name", opts.plate, "grow", chosen(r))), td(""),
+    td(colorsUnits(r, true))],
+  print: r => {
+    const mode = modeSelect(r.perSheet ? "1" : "", [["", "台"], ["1", "通し"]], "11mm", v => { r.perSheet = v === "1"; });
+    mode.title = "台: 単価×色数×台数 / 通し: さらに通し枚数を掛ける";
+    modeSyncs.push(() => { mode.value = r.perSheet ? "1" : ""; });
+    return [
+      td(flex(pick(r, "name", opts.print, "grow", chosen(r)), pick(r, "cut", CUTS, "s", () => {}, true), unit("取"))),
+      td(flex(Object.assign(field(r, "qty", "n", lookup), { title: "1台あたりの通し枚数" }), unit("t"), mode)),
+      td(colorsUnits(r, true))];
+  },
+  paper: r => {
+    const [brand, ban, thick, tunit] = paperPicks(r);
+    const at = el("span", "unit", "＠");
+    const mode = modeSelect(r.sheetPrice ? "1" : "", [["", "kg単価"], ["1", "枚単価＠"]], "17mm", v => { r.sheetPrice = v === "1"; at.hidden = !r.sheetPrice; });
+    mode.title = "kg単価: 厚み×連数×単価 / 枚単価: 1000×連数×単価";
+    at.hidden = !r.sheetPrice;
+    modeSyncs.push(() => { mode.value = r.sheetPrice ? "1" : ""; at.hidden = !r.sheetPrice; });
+    return [
+      td(flex(brand, ban, unit("判"))),
+      td(flex(thick, tunit)),
+      td(flex(field(r, "reams", "n m", lookup), unit("R"), mode, at))];
+  },
+  finishing: r => {
+    const flat = el("input", "screen-only"); flat.type = "checkbox"; flat.checked = !!r.flat;
+    const lab = el("label", "flex unit" + (r.flat ? "" : " flat-off")); lab.append(flat, "一式"); lab.title = "チェックすると単価がそのまま金額になります";
+    flat.onchange = () => { r.flat = flat.checked; lab.classList.toggle("flat-off", !r.flat); recalc(); };
+    modeSyncs.push(() => { flat.checked = !!r.flat; lab.classList.toggle("flat-off", !r.flat); });
+    const after = () => {
+      if (r.name && !has(r.qty) && num(model.copies)) { r.qty = String(num(model.copies)); r.unit ||= "部"; render(); }
+      lookup();
+    };
+    return [td(pick(r, "name", opts.finishing, "grow", after)), td(flex(pick(r, "qty", QTYS, "grow", lookup, true), pick(r, "unit", UNITS, "m", () => {}))), td(lab)];
+  },
+};
+
+// ---- 画面の組み立て ----
+const W = [13, 45, 28, 37, 18, 21, 32];   // 区分, 項目, 中1, 中2, 単価, 金額, 備考 = 194mm
+function section(t, sec, label) {
+  model[sec].forEach((r, i) => {
+    const tr = el("tr");
+    if (i === 0) {
+      const c = td(label, "lab"); c.rowSpan = model[sec].length;
+      const add = el("button", "add screen-only", "+行"); add.type = "button";
+      add.onclick = () => { model[sec].push({}); render(); };
+      c.append(add);
+      tr.append(c);
+    }
+    const price = priceField(r);
+    price.addEventListener("focus", () => showBasis(price, r, requestFor(sec, r, i)));
+    const amount = numeric(el("input", "n"));
+    amount.onfocus = () => { amount.value = has(r.over) ? r.over : (lineAmount(sec, r) || ""); };
+    amount.oninput = () => { if (amount.value === "") delete r.over; else r.over = amount.value; recalc(); };
+    amount.onblur = () => recalc();
+    cells.push({ sec, i, row: r, amount, price });
+    tr.append(...CELLS[sec](r), td(price, "num"), td(amount, "num"), td(field(r, "note")));
+    if (sec === "production") {
+      const first = i === 0 ? 1 : 0;   // 先頭行は区分名のセルがある
+      tr.children[first].classList.add("preset"); tr.children[first + 1].classList.add("preset");
+      if (i === BLOCK) tr.classList.add("blockstart");
+    }
+    t.append(tr);
+  });
+}
+function subtotalRow(t, key) {
+  const tr = el("tr", "sum");
+  sums[key] = el("span");
+  tr.append(td("", "blank", 4), td("小　　計", "lab"), td(sums[key], "num"), td(""));
+  t.append(tr);
+}
+
+const inputs = () => [...document.querySelectorAll("#paper input, #paper select")];
+function render() {
+  const y = window.scrollY, at = inputs().indexOf(document.activeElement);
+  cells = []; sums = {}; modeSyncs = [];
+  closeBasis();
+
+  const title = el("div", "title");
+  const rough = el("span", "rough", "(概算)");
+  rough.style.visibility = model.rough ? "visible" : "hidden";
+  const date = field(model, "date", "", () => {}, "date");
+  date.style.width = "32mm";
+  const dateBox = flex(date); dateBox.className = "flex date";
+  title.append(rough, el("h1", "", "御見積書"), dateBox);
+  const roughBox = $("#rough");
+  roughBox.checked = model.rough;
+  roughBox.onchange = () => { model.rough = roughBox.checked; rough.style.visibility = model.rough ? "visible" : "hidden"; save(); };
+
+  const head = el("div", "head");
+  const ht = table([13, 45, 17, 48]);
+  const row = (label, ...tds) => { const tr = el("tr"); tr.append(td(label, "lab"), ...tds); ht.append(tr); return tr; };
+  row("得意先", td(flex(field(model, "client"), unit("様")), "", 3));
+  row("品名", td(field(model, "title"), "", 3));
+  row("サイズ", td(sizePick(model, "size", () => { sizeChanged(); lookup(); })), td("色数", "lab"), td(pick(model, "color", INKS, "grow", () => {})));
+  row("部数", td(flex(pick(model, "copies", QTYS, "grow", () => { applyCopies(); render(); lookup(); }, true), unit("部"))), td("加工", "lab"), td(pick(model, "process", opts.finishing, "grow", () => {})));
+  // 上の用紙欄の3行は、下の用紙の1〜3行目と同じもの
+  const paperLine = k => {
+    const r = model.paper[k], [brand, ban, thick, tunit] = paperPicks(r);
+    const label = unit("判");
+    if (!r.name) { label.classList.add("flat-off"); tunit.classList.add("flat-off"); }
+    return td(flex(brand, ban, label, thick, tunit), "", 3);
+  };
+  const p0 = row("用紙", paperLine(0));
+  p0.firstChild.rowSpan = 3;
+  for (const k of [1, 2]) { const tr = el("tr"); tr.append(paperLine(k)); ht.append(tr); }
+  const company = el("div", "company");
+  company.append(el("b", "", "株式会社サンエー印刷"), el("div", "", "〒170-0013 東京都豊島区東池袋5-44-15"),
+    el("div", "", "TEL/03-3989-8725　FAX/03-3980-3854"));
+  const person = flex(unit("担当:"), field(model, "person"));
+  person.style.cssText = "justify-content:center;width:45mm;margin:0 auto";
+  company.append(person);
+  head.append(ht, company);
+
+  const t1 = table(W);
+  section(t1, "production", "制作\n・\n製版");
+  subtotalRow(t1, "prod");
+  const t2 = table(W);
+  section(t2, "plate", "刷版");
+  section(t2, "print", "印刷");
+  section(t2, "paper", "用紙");
+  subtotalRow(t2, "press");
+  const t3 = table(W);
+  section(t3, "finishing", "加工");
+  subtotalRow(t3, "fin");
+
+  const t4 = table([13, 97, 24, 19, 21, 20]);
+  const memo = el("textarea"); memo.value = model.memo; memo.oninput = () => { model.memo = memo.value; save(); };
+  const out = k => (sums[k] = el("span"));
+  const f = model.freight;
+  freightInput = priceField(f);
+  const fr = freightInput;
+  fr.addEventListener("focus", () => showBasis(fr, f, { sec: "freight", name: f.dest || "" }));
+  const dest = pick(f, "dest", opts.destination, "grow", () => { delete f.manual; lookup(); });
+  dest.title = "配送先を選ぶと、実績の運賃が入ります";
+  const lines = [
+    ["小　計", "", out("sub"), ""], ["運　賃", "", freightInput, dest],
+    ["調　整", "", field(model, "adjust", "n"), ""], ["合　計", "", out("sum"), ""],
+    ["消費税", "10%", out("tax"), ""], ["税込価格", "", out("gross"), ""]];
+  lines.forEach(([label, mid, value, note], i) => {
+    const tr = el("tr", label === "合　計" ? "grand" : "");
+    if (i === 0) { const a = td("備考", "lab"), b = td(memo); a.rowSpan = b.rowSpan = lines.length; tr.append(a, b); }
+    tr.append(td(label, "lab"), td(mid, "num"), td(value, "num"), td(note));
+    t4.append(tr);
+  });
+
+  $("#paper").replaceChildren(title, head, t1, t2, t3, t4);
+  recalc();
+  if (at >= 0) inputs()[at]?.focus();
+  window.scrollTo(0, y);
+}
+
+// ---- 台数・連数の計算条件(刷版・印刷・用紙の1〜3行目) ----
+function helper() {
+  model.helperRows ||= [];
+  const box = $("#helperIn");
+  box.replaceChildren();
+  for (let i = 0; i < 3; i++) {
+    const h = model.helperRows[i] ||= { ...(model.calc[i] || { pages: "", imposition: "", sides: "2", cut: "2", spare: "0", percent: "0" }) };
+    const line = el("div", "cond"), out = el("span");
+    const show = () => {
+      const q = quantityFor(h, num(model.copies));
+      out.textContent = q ? `→ ${q.units}台 / 通し ${comma(q.sheets)}枚 / ${q.reams} R${model.calc[i] ? "(反映済み)" : ""}` : "";
+    };
+    const add = (label, node) => { const l = el("label"); l.append(label + " ", node); line.append(l); };
+    line.append(el("b", "", `${i + 1}行目`));
+    add("ページ数", field(h, "pages", "n", show));
+    add("面付", field(h, "imposition", "n", show));
+    const sides = el("select");
+    for (const [v, t] of [["2", "両面"], ["1", "片面"]]) { const o = el("option", "", t); o.value = v; sides.append(o); }
+    sides.value = h.sides; sides.onchange = () => { h.sides = sides.value; show(); save(); };
+    add("", sides);
+    add("取り数", field(h, "cut", "n", show));
+    add("予備 枚/台", field(h, "spare", "n", show));
+    add("予備 %", field(h, "percent", "n", show));
+    const set = el("button", "", "見積書に入れる");
+    set.onclick = () => {
+      const q = quantityFor(h, num(model.copies));
+      if (!q) return alert("部数(見積書の欄)・ページ数・面付・取り数を入れてください。");
+      model.calc[i] = { ...h };
+      model.copiesApplied = model.copies;
+      model.plate[i].units = model.print[i].units = String(q.units);
+      Object.assign(model.print[i], { cut: String(h.cut), qty: String(Math.ceil(q.sheets / q.units)) });   // t は1台あたりの通し
+      model.paper[i].reams = String(q.reams);
+      render(); lookup(); show();
+    };
+    line.append(set, out);
+    box.append(line);
+    show();
+  }
+  $("#helper").ontoggle = () => { if ($("#helper").open) helper(); };
+}
+
+// 行が多いときは、A4縦1枚に収まるように縮めて印刷する
+addEventListener("beforeprint", () => {
+  const paper = $("#paper"), zoom = +getComputedStyle(paper).zoom || 1;
+  const height = paper.getBoundingClientRect().height / zoom, max = 279 * 96 / 25.4;   // A4から上下の余白を引いた高さ
+  document.documentElement.style.setProperty("--pz", Math.min(1, max / height));
+});
+$("#saveBtn").onclick = saveEstimate;
+$("#listBtn").onclick = showSaved;
+$("#savedClose").onclick = () => $("#savedDialog").close();
+$("#similarBtn").onclick = openSimilar;
+$("#similarClose").onclick = () => $("#similarDialog").close();
+$("#plansClose").onclick = () => $("#plansDialog").close();
+$("#hikeBtn").onclick = showHikes;
+$("#hikeClose").onclick = () => $("#hikeDialog").close();
+$("#hikeAdd").onclick = () => $("#hikeTable").append(hikeRow());
+$("#hikeSave").onclick = saveHikes;
+$("#warn").onclick = () => { delete model.notice; model.sizeApplied = model.size; recalc(); };
+$("#refresh").onclick = () => {
+  if (!confirm("手入力以外の単価を、いまの実績で引き直しますか?")) return;
+  for (const sec of Object.keys(ROWS)) model[sec].forEach(r => delete r.sig);
+  delete model.freight.sig;
+  lookup();
+};
+$("#print").onclick = () => {
+  document.activeElement.blur();
+  const old = document.title;
+  document.title = ["御見積書", model.client, model.title, model.date].filter(Boolean).join("_");   // PDFの既定ファイル名
+  window.print();
+  document.title = old;
+};
+$("#reset").onclick = () => {
+  if (!confirm("入力内容を全部の案ごと消して、新しい見積を始めますか?")) return;
+  switching = true;
+  sessionStorage.removeItem("sheetDoc");
+  sessionStorage.removeItem("sheetModel4");
+  clearChats();
+  location.reload();
+};
+$("#asof").value = model.asof;
+$("#asof").onchange = () => { model.asof = $("#asof").value; lookup(); save(); };
+(async () => {
+  opts = await (await fetch("api/options")).json();
+  render();
+  if (model.draftNote) {   // 下書きの直後: 部数を変えた分を計算し直して、案内を出す
+    applyCopies();
+    model.notice = [model.draftNote, model.notice].filter(Boolean).join(" ");
+    delete model.draftNote;
+    render();
+  }
+  helper();
+  compareForm();
+  recalc();
+  lookup();
+  window.sheetReady = true;
+  window.startChat?.();   // chat.js の読み込みが後になったら、chat.js 側から始める
+})();
+</script>
+<script src="interpret.js"></script>
+<script src="chat.js"></script>
+</body>
+</html>
