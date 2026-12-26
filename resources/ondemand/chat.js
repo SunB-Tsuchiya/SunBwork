@@ -338,11 +338,6 @@
       log.append(done);
     }
     entry.hidden = !step;
-    const names = el("datalist");
-    names.id = "chatNames";
-    names.append(...(step?.suggest?.() || []).map(x => Object.assign(el("option"), { value: x })));
-    log.append(names);
-    input.setAttribute("list", "chatNames");
     back.disabled = !state.answers.length;
     log.scrollTop = log.scrollHeight;
   }
@@ -351,6 +346,9 @@
   restart.onclick = () => { if (state.answers.length && confirm("会話で入れた内容を取り消して、最初からにしますか?")) rewind(0); };
   send.onclick = type;
   input.onkeydown = e => { if (e.key === "Enter" && !e.isComposing) type(); };
+
+  // 打っている途中の候補(得意先・案件名)
+  suggestOn(input, () => current()?.suggest?.() || []);
 
   window.startChat = async () => {
     document.body.append(panel);

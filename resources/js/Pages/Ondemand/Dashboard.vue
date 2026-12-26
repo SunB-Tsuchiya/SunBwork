@@ -18,14 +18,14 @@ const user = usePage().props.user;
         </template>
 
         <div class="space-y-4">
-            <!-- 見積書と保存一覧は、見積書だけの画面を別のタブで開く -->
+            <!-- 見積もりは、見積書だけの画面を別のタブで開く -->
             <div class="flex flex-wrap gap-3">
                 <a :href="route('ondemand.sheet')" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-800">
                     📝 見積もり
                 </a>
-                <a :href="route('ondemand.sheet', { list: 1 })" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-700">
-                    📄 保存一覧・精算
-                </a>
+                <Link :href="route('ondemand.settlements.index')" class="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-700">
+                    📄 精算
+                </Link>
                 <Link :href="route('ondemand.clients.index')" class="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-600">
                     📚 過去の案件
                 </Link>

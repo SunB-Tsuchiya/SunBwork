@@ -3,11 +3,13 @@ import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { num, yen } from '../format';
+import SuggestInput from '../SuggestInput.vue';
+import { searchKey } from '../search';
 
 const props = defineProps({ clients: { type: Array, default: () => [] } });
 
 const word = ref('');
-const shown = computed(() => props.clients.filter((c) => c.name.includes(word.value.trim())));
+const shown = computed(() => props.clients.filter((c) => searchKey(c.name).includes(searchKey(word.value))));
 </script>
 
 <template>
@@ -17,7 +19,7 @@ const shown = computed(() => props.clients.filter((c) => c.name.includes(word.va
         <div class="rounded bg-white p-6 shadow">
             <p v-if="!clients.length" class="text-gray-600">過去の明細がまだ取り込まれていません。</p>
             <template v-else>
-                <input v-model="word" type="search" placeholder="得意先名でしぼる" class="mb-4 w-full max-w-sm rounded-md border-gray-300 text-sm" />
+                <SuggestInput v-model="word" :options="clients.map((c) => c.name)" placeholder="得意先名でしぼる" class="mb-4 w-full max-w-sm" />
                 <div class="overflow-x-auto">
                     <table class="min-w-full text-sm">
                         <thead>

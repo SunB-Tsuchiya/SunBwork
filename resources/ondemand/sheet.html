@@ -47,6 +47,9 @@
   .chain > .flex { flex:none; }
   .chain select { appearance:none; width:auto; field-sizing:content; max-width:96mm; }
   .chain input { width:34mm; }
+  .suggest { position:fixed; z-index:5; margin:0; padding:0; list-style:none; max-height:250px; overflow:auto; background:#fff; border:1px solid #94a3b8; border-radius:6px; box-shadow:0 6px 16px rgba(0,0,0,.2); font-size:13px; }
+  .suggest li { padding:4px 10px; cursor:pointer; }
+  .suggest li:hover, .suggest li.on { background:#cffafe; }
   .cat select { text-align:center; text-align-last:center; width:100%; }
   @media print { .cat select { appearance:none; } }
   @media screen { .chain select, .cat select { background:#eef2f7; border-radius:3px; padding:0 4px; } .chain select.empty, .cat select.empty { color:#64748b; background:#f8fafc; } }
@@ -497,7 +500,7 @@ async function showSaved() {
     const word = $("#savedFilter").value.trim();
     const head = el("tr");
     for (const h of ["保存日時", "得意先", "品名", "部数", "合計(税抜)", "精算", ""]) head.append(el("td", "lab", h));
-    const rows = list.filter(x => !word || `${x.client} ${x.title}`.includes(word)).map(x => {
+    const rows = list.filter(x => !word || searchKey(`${x.client} ${x.title}`).includes(searchKey(word))).map(x => {
       const tr = el("tr");
       for (const v of [x.saved_at, x.client, x.title, x.copies, x.total, x.settled]) tr.append(el("td", "", v));
       const act = el("td");
@@ -508,7 +511,7 @@ async function showSaved() {
         return res.model;
       };
       button("開く", async () => { if (confirm("いまの入力を消して、この見積を開きますか?(未保存の内容は失われます)")) openDoc(asDoc(await read(), x.id)); });
-      button("精算する", () => { location.href = "settlement?id=" + encodeURIComponent(x.id); });
+      button("精算する", () => { window.open("settlements/" + encodeURIComponent(x.id), "_blank"); });
       button("複製", async () => {
         if (!confirm("この見積をコピーして、新しい見積にしますか?")) return;
         const next = asDoc(await read(), "");
@@ -739,6 +742,42 @@ function categoryPick(sec) {
   return box;
 }
 
+// ---- 全角・半角を区別しない候補表示 ----
+const searchKey = t => String(t ?? "").normalize("NFKC").toLowerCase()
+  .replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60)).replace(/[\s・･.,、。()（）\-‐ー－―_]/g, "");
+// input の下に候補を出す。list は候補を返す関数
+function suggestOn(input, list) {
+  input.autocomplete = "off";
+  const box = el("ul", "suggest");
+  let at = -1;
+  const close = () => box.remove();
+  const choose = v => { input.value = v; close(); input.dispatchEvent(new Event("input")); input.dispatchEvent(new Event("change")); };
+  const show = () => {
+    const word = searchKey(input.value);
+    const hits = list().filter(x => !word || searchKey(x).includes(word)).slice(0, 10);
+    if (!hits.length || document.activeElement !== input) return close();
+    at = -1;
+    box.replaceChildren(...hits.map(x => { const li = el("li", "", x); li.onmousedown = e => { e.preventDefault(); choose(x); }; return li; }));
+    const r = input.getBoundingClientRect(), up = r.bottom + 250 > window.innerHeight;
+    Object.assign(box.style, { left: r.left + "px", width: Math.max(r.width, 240) + "px",
+      top: up ? "" : r.bottom + "px", bottom: up ? window.innerHeight - r.top + "px" : "" });
+    document.body.append(box);
+  };
+  input.addEventListener("input", e => { if (e.isTrusted) show(); });
+  input.addEventListener("focus", show);
+  input.addEventListener("blur", close);
+  input.addEventListener("keydown", e => {
+    if (e.isComposing || !box.isConnected) return;
+    const items = [...box.children];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      at = (at + (e.key === "ArrowDown" ? 1 : items.length - 1) + items.length) % items.length;
+      items.forEach((li, i) => li.classList.toggle("on", i === at));
+    } else if (e.key === "Enter" && at >= 0) { e.preventDefault(); e.stopImmediatePropagation(); choose(items[at].textContent); }
+    else if (e.key === "Escape") close();
+  });
+}
+
 // ---- 印刷用の明細 ----
 const yen = v => (v < 0 ? "-¥" : "¥") + comma(Math.abs(v));
 function lineText(sec, r) {
@@ -835,7 +874,7 @@ function render() {
   const ht = table([13, 45, 17, 48]);
   const row = (label, ...tds) => { const tr = el("tr"); tr.append(td(label, "lab"), ...tds); ht.append(tr); return tr; };
   const client = field(model, "client");
-  client.setAttribute("list", "clients");
+  suggestOn(client, () => OD.clients);
   client.onchange = async () => { lookup(); await loadHints(); render(); };
   row("得意先", td(flex(client, unit("様")), "", 3));
   const subject = field(model, "title");
@@ -930,10 +969,12 @@ $("#refresh").onclick = () => {
   await loadHints();
   render();
   lookup();
-  // ダッシュボードの「保存一覧・精算」から来たときは、保存一覧を開く
-  if (new URLSearchParams(location.search).has("list")) {
+  // 精算の一覧の「見積を開く」から来たとき
+  const open = new URLSearchParams(location.search).get("open");
+  if (open) {
     history.replaceState(null, "", location.pathname);
-    showSaved();
+    const res = await fetch("api/saved/" + encodeURIComponent(open));
+    if (res.ok) return openDoc(asDoc((await res.json()).model, open));
   }
   window.sheetReady = true;
   window.startChat?.();   // chat.js の読み込みが後になったら、chat.js 側から始める

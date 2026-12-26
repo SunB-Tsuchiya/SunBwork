@@ -22,18 +22,21 @@ class SettlementTest extends TestCase
         $sheet = OndemandSheet::create(['company_id' => $company->id, 'code' => '20261226-000000-abcd', 'meta' => '{}', 'model' => '{"plans":[{"freight":{}}],"active":0}']);
         $body = ['id' => $sheet->code, 'data' => ['order_number' => 'D-1', 'plate_date' => '2026-12-26', 'done' => true, 'rows' => [['name' => '架空項目', 'reason' => '値引き・丸め']]]];
 
-        $this->actingAs($user)->get(route('ondemand.settlement', ['id' => $sheet->code]))->assertOk()->assertSee('精算');
-        $this->actingAs($user)->getJson(route('ondemand.api.settlement', ['id' => $sheet->code]))->assertOk()->assertJsonPath('settlement', null);
+        $page = fn (string $component) => fn ($p) => $p->component($component, false);
+        $this->actingAs($user)->get(route('ondemand.settlements.index'))->assertOk()
+            ->assertInertia(fn ($p) => $page('Ondemand/Settlements/Index')($p)->has('rows', 1)->where('rows.0.status', ''));
+        $this->actingAs($user)->get(route('ondemand.settlements.show', $sheet->code))->assertOk()
+            ->assertInertia(fn ($p) => $page('Ondemand/Settlements/Show')($p)->where('settlement', null));
         $this->actingAs($user)->postJson(route('ondemand.api.settlement.save'), $body)->assertOk();
-        $this->actingAs($user)->getJson(route('ondemand.api.settlement', ['id' => $sheet->code]))
-            ->assertOk()->assertJsonPath('settlement.rows.0.reason', '値引き・丸め');
+        $this->actingAs($user)->get(route('ondemand.settlements.show', $sheet->code))->assertOk()
+            ->assertInertia(fn ($p) => $page('Ondemand/Settlements/Show')($p)->where('settlement.rows.0.reason', '値引き・丸め'));
         $this->assertTrue((bool) OndemandSettlement::firstOrFail()->confirmed);
         $this->assertSame('{"plans":[{"freight":{}}],"active":0}', $sheet->fresh()->model);
         $this->actingAs($user)->getJson(route('ondemand.api.saved'))->assertJsonPath('0.settled', '確定');
         $this->actingAs($user)->postJson(route('ondemand.api.delete'), ['id' => $sheet->code])->assertStatus(409);
 
         $other = Company::create(['name' => '別の架空会社', 'code' => 'TEST_OD2', 'company_type' => 'sunbrain']);
-        $this->actingAs($this->user($other))->getJson(route('ondemand.api.settlement', ['id' => $sheet->code]))->assertNotFound();
+        $this->actingAs($this->user($other))->get(route('ondemand.settlements.show', $sheet->code))->assertNotFound();
         $this->actingAs($this->user($other))->postJson(route('ondemand.api.settlement.save'), $body)->assertNotFound();
     }
 

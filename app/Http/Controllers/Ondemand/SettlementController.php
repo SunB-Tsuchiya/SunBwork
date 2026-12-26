@@ -7,31 +7,54 @@ use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
 use App\Models\Ondemand\OndemandSettlement;
 use App\Models\Ondemand\OndemandSheet;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
 
 /** 精算。保存した見積の写しを直して持つ(元の見積は変えない) */
 class SettlementController extends Controller
 {
     use AuthorizesOndemand;
 
-    public function page(Request $request, SheetController $sheets)
+    /** 保存した見積と、精算の進み具合の一覧 */
+    public function index(Request $request)
     {
         $companyId = $this->ondemandCompanyId($request->user());
-        $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR;
-        $head = '<meta name="csrf-token" content="'.e(csrf_token()).'">'
-            .'<script>window.OD = '.json_encode($sheets->options($companyId), $flags).';</script>';
-        $html = str_replace('</head>', $head.'</head>', file_get_contents(resource_path('ondemand/settlement.html')));
+        $settlements = OndemandSettlement::where('company_id', $companyId)->get(['sheet_id', 'confirmed', 'order_number'])->keyBy('sheet_id');
 
-        return response($html)->header('Content-Type', 'text/html; charset=utf-8')->header('Cache-Control', 'no-store');
+        $rows = OndemandSheet::where('company_id', $companyId)->orderByDesc('updated_at')->limit(1000)->get()
+            ->map(function (OndemandSheet $sheet) use ($settlements) {
+                $meta = json_decode($sheet->meta, true) ?: [];
+                $model = json_decode($sheet->model, true) ?: [];
+                $text = fn (string $key): string => is_scalar($meta[$key] ?? null) ? (string) $meta[$key] : '';
+                $settlement = $settlements->get($sheet->id);
+
+                return [
+                    'id' => $sheet->code,
+                    'saved_at' => $sheet->updated_at->format('Y-m-d H:i'),
+                    'estimate_date' => (string) ($model['plans'][$model['active'] ?? 0]['date'] ?? ''),
+                    'client' => $text('client'),
+                    'title' => $text('title'),
+                    // 案が複数あるときは「A / B」の形。並べ替えには最初の案の金額を使う
+                    'total_label' => $text('total'),
+                    'total' => (float) str_replace(',', '', explode('/', $text('total'))[0]),
+                    'status' => $settlement ? ($settlement->confirmed ? '確定' : '下書き') : '',
+                    'order_number' => (string) ($settlement->order_number ?? ''),
+                ];
+            });
+
+        return Inertia::render('Ondemand/Settlements/Index', ['rows' => $rows]);
     }
 
-    public function show(Request $request)
+    public function show(Request $request, string $code, SheetController $sheets)
     {
-        $sheet = $this->sheet($request, (string) $request->query('id'));
+        $sheet = $this->sheet($request, $code);
         $settlement = OndemandSettlement::where('sheet_id', $sheet->id)->first();
 
-        // 保存した内容は、形を変えずに返す
-        return response('{"settlement":'.($settlement->data ?? 'null').',"model":'.$sheet->model.'}')
-            ->header('Content-Type', 'application/json; charset=utf-8')->header('Cache-Control', 'no-store');
+        return Inertia::render('Ondemand/Settlements/Show', [
+            'code' => $sheet->code,
+            'model' => json_decode($sheet->model, true),
+            'settlement' => $settlement ? json_decode($settlement->data, true) : null,
+            'options' => $sheets->options($sheet->company_id),
+        ]);
     }
 
     public function save(Request $request)
