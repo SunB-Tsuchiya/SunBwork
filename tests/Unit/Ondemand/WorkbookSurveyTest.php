@@ -25,6 +25,22 @@ class WorkbookSurveyTest extends TestCase
         $this->assertSame('100.0%（3件）', $result['受注金額の入り方']['金額の合計 = 受注金額の合計（受注ごと）']);
     }
 
+    public function test_0以下と不一致の内訳を数える(): void
+    {
+        $result = (new WorkbookSurvey)->survey([
+            $this->row('T1', quantity: 10, price: 5, amount: 0, order: 0),
+            $this->row('T1', quantity: 1, price: -100, amount: -100, order: 0),
+            $this->row('T1', quantity: 3, price: 33, amount: 105, order: 0),
+            $this->row('T1', quantity: 0, price: 0, amount: 500, order: 500),
+        ]);
+
+        $this->assertSame('50.0%（1件）', $result['金額が0以下の行の内訳']['0円の行']);
+        $this->assertSame('100.0%（1件）', $result['金額が0以下の行の内訳']['マイナスのうち: 単価がマイナス']);
+        $this->assertSame('33.3%（1件）', $result['不一致の行の内訳（重複あり）']['差が10円以内（丸め）']);
+        $this->assertSame('33.3%（1件）', $result['不一致の行の内訳（重複あり）']['単価が0で金額がある（一式など）']);
+        $this->assertSame('全4行のうち不一致 75.0%（3件）', $result['不一致の分類への偏り']['不一致が1番目に多い分類']);
+    }
+
     public function test_結果に実データの値を含めない(): void
     {
         $result = (new WorkbookSurvey)->survey([

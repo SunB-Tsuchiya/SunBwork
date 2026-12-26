@@ -43,6 +43,9 @@ class WorkbookSurvey
             '件数' => $this->counts($rows),
             '空欄の割合' => $this->emptyRates($rows, $total),
             '台数×単価=金額' => $this->multiplication($rows, $total),
+            '金額が0以下の行の内訳' => $this->zeroOrLess($rows),
+            '不一致の行の内訳（重複あり）' => $this->mismatches($rows),
+            '不一致の分類への偏り' => $this->mismatchByCategory($rows),
             '受注金額の入り方' => $this->orderAmounts($rows),
             '下版日の年ごとの行数' => $this->years($rows),
         ];
@@ -124,6 +127,75 @@ class WorkbookSurvey
         }
 
         return $result;
+    }
+
+    private function zeroOrLess(array $rows): array
+    {
+        $target = array_filter($rows, fn ($r) => $r['line_amount'] !== null && $r['line_amount'] <= 0);
+        $zero = array_filter($target, fn ($r) => (float) $r['line_amount'] === 0.0);
+        $minus = array_filter($target, fn ($r) => $r['line_amount'] < 0);
+
+        $count = fn (array $lines, callable $f) => $this->rate(count(array_filter($lines, $f)), count($lines));
+
+        return [
+            '0円の行' => $this->rate(count($zero), count($target)),
+            'マイナスの行' => $this->rate(count($minus), count($target)),
+            '0円のうち: 単価も0' => $count($zero, fn ($r) => (float) $r['unit_price'] === 0.0),
+            '0円のうち: 単価あり・台数0' => $count($zero, fn ($r) => (float) $r['unit_price'] !== 0.0 && (float) $r['quantity'] === 0.0),
+            '0円のうち: 単価も台数もある' => $count($zero, fn ($r) => (float) $r['unit_price'] !== 0.0 && (float) $r['quantity'] !== 0.0),
+            'マイナスのうち: 単価がマイナス' => $count($minus, fn ($r) => $r['unit_price'] < 0),
+            'マイナスのうち: 台数がマイナス' => $count($minus, fn ($r) => $r['quantity'] < 0),
+        ];
+    }
+
+    private function mismatches(array $rows): array
+    {
+        $target = array_filter($rows, fn ($r) => $this->isMismatch($r));
+        $count = fn (callable $f) => $this->rate(count(array_filter($target, $f)), count($target));
+        $diff = fn ($r) => $r['line_amount'] - $r['quantity'] * $r['unit_price'];
+
+        return [
+            '差が10円以内（丸め）' => $count(fn ($r) => abs($diff($r)) <= 10),
+            '差が10円超～100円以内' => $count(fn ($r) => abs($diff($r)) > 10 && abs($diff($r)) <= 100),
+            '差が100円超' => $count(fn ($r) => abs($diff($r)) > 100),
+            '金額の方が大きい' => $count(fn ($r) => $diff($r) > 0),
+            '金額の方が小さい' => $count(fn ($r) => $diff($r) < 0),
+            '金額が0（単価と台数はある）' => $count(fn ($r) => (float) $r['line_amount'] === 0.0),
+            '単価が0で金額がある（一式など）' => $count(fn ($r) => (float) $r['unit_price'] === 0.0),
+            '台数が0で金額がある' => $count(fn ($r) => (float) $r['quantity'] === 0.0 && (float) $r['line_amount'] !== 0.0),
+            '台数が1' => $count(fn ($r) => (float) $r['quantity'] === 1.0),
+            '金額 = 単価（台数を掛けていない）' => $count(fn ($r) => (float) $r['unit_price'] !== 0.0 && abs($r['line_amount'] - $r['unit_price']) <= self::TOLERANCE),
+        ];
+    }
+
+    /** 分類の名前は出さず、不一致の多い順の占める割合だけを出す */
+    private function mismatchByCategory(array $rows): array
+    {
+        $categories = [];
+        foreach ($rows as $row) {
+            $key = (string) ($row['category'] ?? '');
+            $categories[$key] ??= ['lines' => 0, 'mismatch' => 0];
+            $categories[$key]['lines']++;
+            $categories[$key]['mismatch'] += $this->isMismatch($row) ? 1 : 0;
+        }
+        usort($categories, fn ($a, $b) => [$b['mismatch'], $b['lines']] <=> [$a['mismatch'], $a['lines']]);
+
+        $result = [];
+        foreach ($categories as $i => $c) {
+            $result['不一致が'.($i + 1).'番目に多い分類'] = sprintf(
+                '全%d行のうち不一致 %s',
+                $c['lines'],
+                $this->rate($c['mismatch'], $c['lines'])
+            );
+        }
+
+        return $result;
+    }
+
+    private function isMismatch(array $row): bool
+    {
+        return $row['line_amount'] !== null && $row['quantity'] !== null && $row['unit_price'] !== null
+            && abs($row['quantity'] * $row['unit_price'] - $row['line_amount']) > self::TOLERANCE;
     }
 
     private function orderAmounts(array $rows): array
