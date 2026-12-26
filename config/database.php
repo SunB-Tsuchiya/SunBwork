@@ -35,6 +35,20 @@ return [
 
     'connections' => [
 
+        // 見積(サンエー印刷)の実績DB。本体とは別。読み取り専用のユーザーでつなぐ(.env の ESTIMATES_DB_*)
+        'estimates' => [
+            'driver' => 'mysql',
+            'host' => env('ESTIMATES_DB_HOST', 'host.docker.internal'),
+            'port' => env('ESTIMATES_DB_PORT', '3307'),
+            'database' => env('ESTIMATES_DB_DATABASE', ''),
+            'username' => env('ESTIMATES_DB_USERNAME', ''),
+            'password' => env('ESTIMATES_DB_PASSWORD', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+        ],
+
         'mysql' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
