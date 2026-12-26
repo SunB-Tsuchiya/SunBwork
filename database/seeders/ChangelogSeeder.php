@@ -2883,6 +2883,25 @@ HTML,
 <section class="cl-fix"><h3>案件一覧</h3><p>「案件ごと」の並びで、日付を先頭に付けた案件名（3/6・3/14・10/1 など）が日付順に並びます。</p></section>
 HTML,
             ],
+            [
+                'version' => 'ondemand-1',
+                'title' => 'オンデマンド: 見積・精算とスケジュールボードを追加',
+                'released_at' => '2026-12-26',
+                'summary' => 'オンデマンドで見積の作成と精算ができるようになりました。仕事の進み具合はスケジュールボードで、サン・ブレーンの全員が確認できます。',
+                'design_files' => ['z_instructions/ONDEMAND_PLAN1.md', 'z_instructions/ONDEMAND_MANAGER1.md'],
+                'claude_notes' => 'Ondemand/*。見積シートは resources/ondemand/sheet.html。スケジュールボードは ondemand_tickets（製版とは別の表、営業担当の一覧は共用）。部署判定は Department::isOndemand()（module か部署名）。過去明細は本番では別途取り込みが必要。',
+                'body' => <<<'HTML'
+<section class="cl-feature"><h3>見積・精算（オンデマンド）</h3><ul>
+<li>過去の明細をもとに、会話形式や選択式で見積書を作れます。</li>
+<li>保存した見積は「見積もり一覧」から開き、そのまま精算へ進めます。精算を確定したものは「精算一覧」に移ります。</li>
+</ul></section>
+<section class="cl-feature"><h3>スケジュールボード</h3><ul>
+<li>入稿予定・作業中・作業完了・納品済みの4つで、仕事の状態を管理します。登録は、保存した見積・手入力・CSVからできます。</li>
+<li>オンデマンド以外の方は、メニューの「スケジュールボード」から見られます（閲覧のみ）。依頼した仕事がどの段階かを確認できます。</li>
+</ul></section>
+<section class="cl-feature"><h3>在籍ボード</h3><p>製版とオンデマンドのダッシュボードでは、それぞれの部署のタブが最初に開きます。</p></section>
+HTML,
+            ],
         ];
 
         // 一部の機能だけを本番へ反映するときは、そのバージョンだけを登録できる（他の登録済みエントリを上書きしない）。

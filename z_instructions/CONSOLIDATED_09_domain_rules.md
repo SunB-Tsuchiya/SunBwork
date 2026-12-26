@@ -933,3 +933,15 @@ class MyNSystemTest extends TestCase
 - **水曜夜の翌週分作成・チーム変更への追従**（2026-12-22）: `weekly-schedule:rollover --next` を毎週水曜 0:20（JST）にだけ定期実行し（月曜の自動実行は廃止。書き換えた内容を上書きしないため）、翌週の土台（今週の内容のコピー）を作る（木・金に翌週分を書く運用のため）。コピー元は全チームを通じて直前にデータがある週、コピー先は**その人の現在のチーム**。`WeeklyScheduleRollover::realign()` が**今週以降**の行を担当者の現在のチームへ付け替える（過去の週は元のまま。どのチームにもいない人・複数チームの人は動かさず「元メンバー」として残る）。画面を開いたとき（`authorizeView`）と自動コピーの前に実行される。
 - **Excel 取り込み**: `php artisan weekly-schedule:import {rows.json} --map={mapping.json} --week=YYYY-MM-DD [--dry-run]`。Excel のファイル区分は無視し、**担当者の所属チーム**で振り分ける。既に行がある週・チームには取り込まない。抽出スクリプトは `z_instructions/wsched_import/extract.py`。抽出結果の JSON と担当者の対応表（`mapping.json`）は社内情報のため **Git に載せない**（`.gitignore` 済み。さくらへは scp で直接送る）。
 - **テスト**: `tests/Feature/WeeklySchedule/*`（権限・行 API・前週コピー・印刷・取り込み）。テスト用 DB（`sunbwork_testing`）に migrate が必要。
+
+---
+
+## オンデマンド（サン・ブレーン）
+
+- 部署の判定は `Department::isOndemand()` / `ondemand()` スコープ（`module = ondemand` か部署名「オンデマンド」）。
+- 使える人: SuperAdmin / サン・ブレーンの Admin / オンデマンド部署（`AuthorizesOndemand`）。
+- 見積・精算の候補（得意先・分類・項目）は、取り込んだ過去の明細だけから作る。SunBwork のクライアント台帳は混ぜない。
+- 精算は元の見積を変えずに別に持つ。確定した見積は「見積もり一覧」に出さない。
+- スケジュールボード（`/ondemand/board`）はサン・ブレーンの全員が閲覧できる。操作は使える人だけ。閲覧のみの人には見積の番号を渡さない。
+- 伝票は `ondemand_tickets`（製版の伝票とは別）。営業担当の一覧 `prepress_sales_reps` は製版と共用。
+
