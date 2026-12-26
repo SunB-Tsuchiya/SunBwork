@@ -1892,6 +1892,35 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             });
         });
 
+        // スケジュールボード(見るのはサン・ブレーンの全員、操作はオンデマンドの人だけ)
+        Route::controller(\App\Http\Controllers\Ondemand\BoardController::class)->group(function () {
+            Route::get('board', 'index')->name('board');
+            Route::patch('board/colors/{colorKey}', 'updateColorAssignment')->name('board.color.update');
+            Route::post('board/colors/reorder', 'reorderColorAssignments')->name('board.color.reorder');
+        });
+        Route::controller(\App\Http\Controllers\Ondemand\TicketController::class)->prefix('tickets')->name('tickets.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('create', 'create')->name('create');
+            Route::get('csv/sample', 'downloadSample')->name('csv.sample');
+            Route::post('csv/analyze', 'analyzeCsv')->name('csv.analyze');
+            Route::post('csv/import', 'importCsv')->name('csv.import');
+            Route::post('/', 'store')->name('store');
+            Route::get('{ticket}/edit', 'edit')->whereNumber('ticket')->name('edit');
+            Route::post('{ticket}', 'update')->whereNumber('ticket')->name('update');
+            Route::patch('{ticket}', 'patch')->whereNumber('ticket')->name('patch');
+            Route::post('{ticket}/image', 'updateImage')->whereNumber('ticket')->name('image');
+            Route::patch('{ticket}/archive', 'archive')->whereNumber('ticket')->name('archive');
+            Route::delete('{ticket}', 'destroy')->whereNumber('ticket')->name('destroy');
+        });
+        Route::controller(\App\Http\Controllers\Ondemand\SalesRepController::class)->prefix('sales-reps')->name('sales_reps.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::post('bulk', 'bulkStore')->name('bulkStore');
+            Route::post('reorder', 'reorder')->name('reorder');
+            Route::patch('{salesRep}', 'update')->name('update');
+            Route::delete('{salesRep}', 'destroy')->name('destroy');
+        });
+
         // 精算
         Route::controller(\App\Http\Controllers\Ondemand\SettlementController::class)->group(function () {
             Route::get('settlements', 'index')->name('settlements.index');
