@@ -37,3 +37,5 @@
 
 - 2026-12-26: 要件を聞き取り、設計の承認を受けて、PLAN・MANAGER・PROMPT を作成。コードと DB は未変更。実データは開いていない。
 - 2026-12-26: `feature/build-untrack-20261223` から `feature/ondemand` を作成（依頼者の承認）。
+- 2026-12-26: Phase 1 の読み取りと構造調査を実装（`ondemand:survey`、`scripts/ondemand-survey.sh`）。テスト2件と架空データでの通し確認は成功。実データでは未実行。migration とモデルは、調査結果を見てから作る。
+- 2026-12-26: サンプルの15項目の見出しは、売上分析の `SalesWorkbookReader` が読む見出しと同じだったので、変更せずに呼び出している。
