@@ -138,6 +138,8 @@ import { getStatus, resolveStatus } from './statusConfig.js';
 const props = defineProps({
     departments:   { type: Array,  default: () => [] },
     defaultDeptId: { type: Number, default: null },
+    // 開くたびに defaultDeptId のタブにする(部署ごとのダッシュボード用)
+    pinned:        { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -189,7 +191,7 @@ const deptTabs = computed(() => props.departments);
 // localStorage から復元。無効値は defaultDeptId → 最初の部署の順でフォールバック
 const DEPT_KEY = 'iruka_active_dept';
 function initDept() {
-    const saved = localStorage.getItem(DEPT_KEY);
+    const saved = props.pinned ? null : localStorage.getItem(DEPT_KEY);
     if (saved && saved !== 'null') {
         const n = Number(saved);
         if (props.departments.some(d => d.id === n)) return n;
@@ -202,7 +204,7 @@ function initDept() {
 const activeDept = ref(initDept());
 
 watch(activeDept, (val) => {
-    localStorage.setItem(DEPT_KEY, val === null ? 'null' : String(val));
+    if (!props.pinned) localStorage.setItem(DEPT_KEY, val === null ? 'null' : String(val));
 });
 
 const showModal   = ref(false);

@@ -44,7 +44,9 @@ class SheetController extends Controller
         return inertia('Ondemand/Dashboard', [
             'user' => $user->load('department'),
             'departments' => Department::where('company_id', $companyId)->orderBy('sort_order')->get(['id', 'name']),
-            'userDepartmentId' => $user->department_id,
+            // 在席ボードは、自分の部署がオンデマンドならそこ、違えばオンデマンドの部署を開く
+            'boardDepartmentId' => Department::where('company_id', $companyId)->where('module', 'ondemand')
+                ->orderByRaw('id = ? DESC', [(int) $user->department_id])->orderBy('id')->value('id'),
         ]);
     }
 

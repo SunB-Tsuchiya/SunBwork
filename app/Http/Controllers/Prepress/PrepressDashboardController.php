@@ -30,7 +30,8 @@ class PrepressDashboardController extends Controller
         return inertia('Prepress/Dashboard', [
             'user'             => $user,
             'departments'      => $departments,
-            'userDepartmentId' => $user->department_id,
+            // 在席ボードは製版のタブを開く
+            'boardDepartmentId' => $this->prepressDepartmentForCompany($user->company_id)?->id,
         ]);
     }
 

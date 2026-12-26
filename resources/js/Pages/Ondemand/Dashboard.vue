@@ -1,11 +1,11 @@
 <script setup>
 import AppLayout from '@/layouts/AppLayout.vue';
 import IrukaBoard from '@/Components/Iruka/IrukaBoard.vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { usePage } from '@inertiajs/vue3';
 
 defineProps({
     departments: { type: Array, default: () => [] },
-    userDepartmentId: { type: Number, default: null },
+    boardDepartmentId: { type: Number, default: null },
 });
 
 const user = usePage().props.user;
@@ -18,21 +18,8 @@ const user = usePage().props.user;
         </template>
 
         <div class="space-y-4">
-            <!-- 見積もりは、見積書だけの画面を別のタブで開く -->
-            <div class="flex flex-wrap gap-3">
-                <a :href="route('ondemand.sheet')" target="_blank" rel="noopener" class="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-800">
-                    📝 見積もり
-                </a>
-                <Link :href="route('ondemand.settlements.index')" class="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-700">
-                    📄 精算
-                </Link>
-                <Link :href="route('ondemand.clients.index')" class="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-600">
-                    📚 過去の案件
-                </Link>
-            </div>
-
             <!-- イルカ在席ボード -->
-            <IrukaBoard :departments="departments" :default-dept-id="userDepartmentId" />
+            <IrukaBoard :departments="departments" :default-dept-id="boardDepartmentId" pinned />
         </div>
     </AppLayout>
 </template>

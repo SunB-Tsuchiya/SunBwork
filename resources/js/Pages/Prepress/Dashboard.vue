@@ -5,7 +5,7 @@ import { Link } from '@inertiajs/vue3';
 
 defineProps({
     departments:      { type: Array,  default: () => [] },
-    userDepartmentId: { type: Number, default: null },
+    boardDepartmentId: { type: Number, default: null },
 });
 
 import { usePage } from '@inertiajs/vue3';
@@ -33,7 +33,7 @@ const user = page.props.user;
             </div>
 
             <!-- イルカ在席ボード -->
-            <IrukaBoard :departments="$page.props.departments" :default-dept-id="$page.props.userDepartmentId" />
+            <IrukaBoard :departments="$page.props.departments" :default-dept-id="boardDepartmentId" pinned />
         </div>
     </AppLayout>
 </template>

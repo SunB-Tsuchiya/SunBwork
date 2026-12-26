@@ -92,6 +92,17 @@ class ScheduleBoardTest extends TestCase
             ->assertOk()->assertJson(['imported' => 1, 'skipped_dup' => 1]);
     }
 
+    public function test_ダッシュボードの在席ボードは管理者でもオンデマンドの部署を開く(): void
+    {
+        $company = $this->company('TEST_SB5');
+        $member = $this->user($company, 'ondemand');
+        $admin = $this->user($company, 'other');
+        $admin->forceFill(['user_role' => 'admin'])->save();
+
+        $this->actingAs($admin)->get(route('ondemand.dashboard'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Ondemand/Dashboard', false)->where('boardDepartmentId', $member->department_id));
+    }
+
     private function company(string $code): Company
     {
         return Company::create(['name' => '架空会社'.$code, 'code' => $code, 'company_type' => 'sunbrain']);
