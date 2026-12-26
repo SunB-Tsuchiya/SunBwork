@@ -19,16 +19,26 @@
   const value = id => state.answers.find(a => a.id === id)?.v;
   const head = key => v => { model[key] = v || ""; if (key === "client") lookup(); return ["head"]; };
   const pastLabel = x => `${x.date} ${x.title}`;
-  const rowsNamed = (sec, name) => model[sec].map((r, i) => [r, i]).filter(([r]) => r.name === name);
+  const rowsNamed = (sec, name) => (model[sec] || []).map((r, i) => [r, i]).filter(([r]) => r.name === name);
 
-  // 過去の仕事を元にする: 区分の行を、その仕事の内容に置き換える
+  // 過去の仕事を元にする: 区分と行を、その仕事の内容に置き換える
   async function applyBase(id) {
     if (!id) return [];
     const past = await (await fetch("api/past/" + id)).json();
+    for (const k of secKeys(model)) delete model[k];
     Object.assign(model, draftRows(past));
     model.title ||= past.title;
     model.notice = draftNotice(past) + "(押すと消えます)";
     return ["head"];
+  }
+
+  // 区分: 選んだ区分の欄を足し、外した区分の欄は消す
+  function applyCats(labels) {
+    const keys = labels.map(secKey);
+    for (const k of secKeys(model)) if (!keys.includes(k)) delete model[k];
+    for (const k of keys) model[k] ||= [{}];
+    if (!keys.length) model[BLANK] = [{}];
+    return keys.map(k => [k, 0]);
   }
 
   // 区分の項目: 選んだ項目の行は残し、増えた項目は行を足し、外した項目の行は消す
@@ -36,10 +46,36 @@
     const kept = (model[sec] || []).filter(r => r.name && names.includes(r.name));
     const added = names.filter(n => !kept.some(r => r.name === n)).map(name => { const r = { name }; fillWork(r); return r; });
     const rows = [...kept, ...added];
-    const count = rows.length;
-    while (rows.length < ROWS_PER_SECTION) rows.push({});
-    model[sec] = rows;
-    return Array.from({ length: count }, (_, i) => [sec, i]);
+    model[sec] = rows.length ? rows : [{}];
+    return rows.map((_, i) => [sec, i]);
+  }
+
+  // 項目の続きの欄(判型・色数・部品名・宛先)。選べるものがある欄だけ聞く
+  function followSteps(sec, name) {
+    const works = OD.works.filter(w => w[0] === name);
+    const uniq = list => [...new Set(list.filter(Boolean))];
+    const rows = () => rowsNamed(sec, name);
+    const size = () => rows()[0]?.[0].size || "";
+    const fields = isShipping(sec)
+      ? [["dest", "宛先", () => OD.destinations[name] || [], 1]]
+      : [["size", "判型", () => uniq(works.map(w => w[1])), 2],
+        ["colors", "色数", () => uniq(works.filter(w => !size() || w[1] === size()).map(w => w[2]).filter(x => x !== "0")), 2]];
+    fields.push(["part", "部品名", () => OD.parts[name] || [], 1]);
+    const enough = { size: uniq(works.map(w => w[1])).length, colors: uniq(works.map(w => w[2]).filter(x => x !== "0")).length,
+      part: (OD.parts[name] || []).length, dest: (OD.destinations[name] || []).length };
+    return fields.filter(([key, , , min]) => enough[key] >= min).map(([key, label, choices]) => {
+      const now = () => uniq(rows().map(([r]) => r[key]));
+      return { id: `${key}:${sec}:${name}`, kind: "item", free: key === "dest" || key === "part", title: `${name}の${label}`, q: `${name}の${label}は？`,
+        options: () => [...(now().length ? [opt(`いまのまま(${now().join("・")})`, "keep")] : []), ...choices().slice(0, 8).map(x => opt(x))],
+        more: choices,
+        apply: v => rows().map(([r, i]) => {
+          if (v && v !== "keep") {
+            r[key] = String(v);
+            if (key === "size") r.colors = works.find(w => w[1] === v)?.[2] || "";
+          }
+          return [sec, i];
+        }) };
+    });
   }
 
   // ---- 質問の一覧(答えに応じて組み立てる) ----
@@ -63,19 +99,25 @@
       { id: "color", kind: "color", title: "色", q: "色数は？", help: "表／裏の色数です。片面は裏が0cです。",
         options: () => COLOR_SETS.map(([label, f, b]) => opt(label, [f, b])), apply: v => { model.color = v ? `${v[0]}c／${v[1]}c` : ""; return ["head"]; } },
     );
-    for (const s of OD.sections) {
+    const share = name => sug.items[name] || 0;
+    const top = s => Math.max(0, ...s.items.map(share));
+    list.push({ id: "cats", kind: "item", title: "区分", q: "どの区分がありますか？(いくつでも)", help: "選んで「次へ」を押します。", multi: true,
+      preset: () => secKeys(model).filter(k => k !== BLANK).map(k => k.slice(PREFIX.length)),
+      options: () => OD.sections.map(s => opt(shortName(s.label), s.label, top(s) ? percent(top(s)) : "")), apply: v => applyCats(v || []) });
+    const cats = OD.sections.filter(s => (value("cats") || []).includes(s.label));
+    for (const s of cats) {
       const sec = secKey(s.label);
-      const share = name => sug.items[name] || 0;
-      list.push({ id: "items:" + sec, kind: "item", title: s.label, q: `「${s.label}」はどれがありますか？(いくつでも)`, help: `選んで「次へ」を押します。${sug.basis}`, multi: true,
+      list.push({ id: "items:" + sec, kind: "item", title: shortName(s.label), q: `「${shortName(s.label)}」はどれがありますか？(いくつでも)`, help: `選んで「次へ」を押します。${sug.basis}`, multi: true,
         preset: () => [...new Set((model[sec] || []).map(r => r.name).filter(Boolean))],
         options: () => s.items.filter(n => share(n) > 0).sort((a, b) => share(b) - share(a)).slice(0, 8).map(n => opt(n, n, percent(share(n)))),
         more: () => s.items, apply: v => applyItems(sec, v || []) });
     }
-    for (const s of OD.sections) {
+    for (const s of cats) {
       const sec = secKey(s.label);
       for (const name of value("items:" + sec) || []) {
+        list.push(...followSteps(sec, name));
         const now = () => rowsNamed(sec, name).map(([r]) => r.qty).filter(has);
-        list.push({ id: `qty:${sec}:${name}`, kind: "qty", title: `${name}の台数`, q: `${name}の台数(数量)は？`,
+        list.push({ id: `qty:${sec}:${name}`, kind: "qty", title: `${name}の数量`, q: `${name}の数量(台数)は？`,
           options: () => [...(now().length ? [opt(`いまのまま(${now().join("・")})`, "keep")] : []),
             ...(value("copies") ? [opt(`部数と同じ(${value("copies").toLocaleString("ja-JP")})`, "copies")] : []), ...nums([1, 2, 3, 5, 10, 50, 100])],
           apply: v => rowsNamed(sec, name).map(([r, i]) => {
@@ -195,7 +237,7 @@
   // 加工は「断裁と梱包」のようにまとめて打てる
   function typeMany(step, text) {
     if (/^(なし|無し|ない|いらない|不要)$/.test(text)) return answer(step, [], "なし");
-    if (/^(次|次へ|以上|ok)$/i.test(text)) return answer(step, [...chosen], chosen.size ? [...chosen].join("、") : "なし");
+    if (/^(次|次へ|以上|ok)$/i.test(text)) return answer(step, [...chosen], chosen.size ? [...chosen].map(shortName).join("、") : "なし");
     const options = [], unknown = [];
     for (const word of text.split(/[、,，&＋+]|と(?!じ)/).map(w => w.trim()).filter(Boolean)) {
       const res = interpret(word, { kind: step.kind, values: listFor(step), aliases });
@@ -244,7 +286,7 @@
     const foot = el("div", "foot");
     if (step.multi) {
       const next = el("button", "next", "次へ");
-      next.onclick = () => answer(step, [...chosen], chosen.size ? [...chosen].join("、") : "なし");
+      next.onclick = () => answer(step, [...chosen], chosen.size ? [...chosen].map(shortName).join("、") : "なし");
       foot.append(next);
     }
     if (!step.noSkip) {

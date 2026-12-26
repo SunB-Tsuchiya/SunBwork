@@ -41,6 +41,16 @@
   .m { width:14mm; flex:none; }
   .sz { width:17mm; flex:none; }
   .company .small { font-size:9px; white-space:nowrap; }
+  /* 項目の欄: 枠線のないセレクトを横につなげる。前を選ぶと次が出る */
+  td.chaincell { white-space:normal; }
+  .chain { display:flex; flex-wrap:wrap; align-items:center; column-gap:6px; }
+  .chain > .flex { flex:none; }
+  .chain select { appearance:none; width:auto; field-sizing:content; max-width:96mm; }
+  .chain input { width:34mm; }
+  .cat select { text-align:center; text-align-last:center; width:100%; }
+  @media print { .cat select { appearance:none; } }
+  @media screen { .chain select, .cat select { background:#eef2f7; border-radius:3px; padding:0 4px; } .chain select.empty, .cat select.empty { color:#64748b; background:#f8fafc; } }
+  .addsec { display:block; width:100%; border:1px dashed #94a3b8; background:#f8fafc; cursor:pointer; padding:3px; }
   tr.blockstart td { border-top:2px solid #000; }
   input.manual { color:#1d4ed8; }
   select.d { appearance:none; text-align:center; text-align-last:center; }
@@ -117,6 +127,7 @@
     input.manual { color:#000; }
     input.missing { background:transparent; }
     input::placeholder { color:transparent; }
+    .chain select.empty, .cat select.empty, tr.nocat { display:none !important; }
     input[type=date]::-webkit-calendar-picker-indicator { display:none; }
   }
 </style>
@@ -155,7 +166,7 @@
 <div class="work">
 <div class="paper" id="paper"></div>
 <div class="hint">
-  項目を選ぶと、判型・色数と直近の単価が入ります。台数を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
+  区分を選び、項目を選ぶと、続きの欄(判型・色数・部品名・宛先)が出て、直近の単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
   一覧にないものは「手入力…」を選びます。PDFにするときは、印刷画面の送信先で「PDFに保存」を選び、用紙はA4縦、「ヘッダーとフッター」はオフにしてください。
 </div>
 </div>
@@ -166,12 +177,18 @@ const SIZES = ["A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "B5",
 const INKS = ["4c／4c", "4c／0c", "4c／1c", "1c／1c", "1c／0c"];
 const QTYS = ["100", "200", "300", "500", "1000", "1500", "2000", "3000", "5000", "10000"];
 const MANUAL = "手入力…", CUSTOM = "カスタム…";
-const ROWS_PER_SECTION = 4;
-// 区分は、取り込んだ明細の分類。保存した見積にあって今の実績にない分類も、そのまま出す
+const BLANK = "分:";
+// 区分ごとの行。選んだ区分だけを持つ。区分を選ぶ前の欄は「分:」
 const PREFIX = "分:";
 const secKey = label => PREFIX + label;
-const secKeys = m => [...new Set([...OD.sections.map(s => secKey(s.label)), ...Object.keys(m).filter(k => k.startsWith(PREFIX))])];
+const secKeys = m => {
+  const order = k => { const i = OD.sections.findIndex(s => secKey(s.label) === k); return k === BLANK ? 999 : i < 0 ? 998 : i; };
+  return Object.keys(m).filter(k => k.startsWith(PREFIX)).sort((a, b) => order(a) - order(b));
+};
 const sectionOf = key => OD.sections.find(s => secKey(s.label) === key) || { label: key.slice(PREFIX.length), items: [] };
+// 画面に出す区分名は、頭の「オンデマンド」を省く
+const shortName = label => label.replace(/^(ｵﾝﾃﾞﾏﾝﾄﾞ|オンデマンド)/, "") || label;
+const isShipping = sec => sec.includes("出荷");
 // 過去の行の分類が、どの区分に入るか
 const keyForCategory = category => secKey(OD.sections.some(s => s.label === category) ? category : "その他");
 const $ = s => document.querySelector(s);
@@ -185,7 +202,7 @@ const comma = x => x.toLocaleString("ja-JP", { maximumFractionDigits: 2 });
 function newModel() {
   const m = { date: new Date().toLocaleDateString("sv-SE"), rough: true, asof: "", client: "", title: "", size: "A4", color: "", copies: "",
     person: OD.person || "", memo: "", freight: {}, adjust: "", untaxed: "" };
-  for (const s of OD.sections) m[secKey(s.label)] = Array.from({ length: ROWS_PER_SECTION }, () => ({}));
+  m[BLANK] = [{}];
   return m;
 }
 // 1件の見積は案(サイズ違い・部数違い)の集まり。model は今開いている案
@@ -381,15 +398,13 @@ function draftRows(past) {
     if (!x.amount) Object.assign(row, { over: "0", past: row.past + " 当時の金額は0" });
     (out[keyForCategory(x.category)] ||= []).push(row);
   }
-  for (const s of OD.sections) {
-    const list = out[secKey(s.label)] ||= [];
-    while (list.length < ROWS_PER_SECTION) list.push({});
-  }
+  for (const [key, list] of Object.entries(out)) if (isShipping(key)) for (const r of list) { r.dest = r.note; r.note = ""; }
   return out;
 }
 const draftNotice = past => `${past.date}の「${past.title}」を下書きにしました。内容と台数を確認してください。`;
 function useDraft(past) {
   const next = Object.assign(newModel(), draftRows(past));
+  if (past.lines.length) delete next[BLANK];
   const blank = !allRows(model).some(r => r.name);
   save();
   for (const k of ["client", "title", "person", "rough", "asof", "size", "color", "copies"]) next[k] = model[k];
@@ -517,7 +532,7 @@ function field(obj, key, cls = "", after = () => {}, type = "text") {
   return i;
 }
 // 一覧から選ぶ欄。「手入力…」を選ぶと自由入力に切り替わる
-function pick(obj, key, list, cls, after, isNum) {
+function pick(obj, key, list, cls, after, isNum, hint = "") {
   const box = el("span", "flex " + cls);
   const draw = focus => {
     const v = obj[key] ?? "";
@@ -534,6 +549,9 @@ function pick(obj, key, list, cls, after, isNum) {
     }
     const s = el("select", isNum ? "d" : "");
     for (const x of ["", ...list, MANUAL]) s.append(el("option", "", x));
+    s.options[0].value = "";
+    s.options[0].textContent = hint && `${hint}▼`;
+    s.classList.toggle("empty", !v);
     s.value = v;
     s.onchange = () => {
       if (s.value === MANUAL) { obj["free_" + key] = true; obj[key] = ""; draw(true); }
@@ -610,27 +628,59 @@ function fillWork(r) {
   r.size = hit?.[1] || "";
   r.colors = hit?.[2] || "";
   r.part = "";
+  r.dest = "";
 }
+// 前を選ぶと、それに合う次の欄が出る
 function cellsFor(sec, r) {
-  const items = sectionOf(sec).items;
-  const name = pick(r, "name", items, "grow", () => { fillWork(r); render(); lookup(); });
-  const part = pick(r, "part", OD.parts[r.name] || [], "grow", () => { render(); lookup(); });
-  const sizes = [...new Set(worksOf(r.name).map(w => w[1]).filter(Boolean))];
-  const colors = [...new Set(worksOf(r.name).filter(w => !r.size || w[1] === r.size).map(w => w[2]).filter(Boolean))];
-  const size = pick(r, "size", sizes, "sz", () => { render(); lookup(); });
-  const color = pick(r, "colors", colors, "s", () => { render(); lookup(); }, true);
+  const again = () => { render(); lookup(); };
+  const chain = el("div", "chain");
+  chain.append(pick(r, "name", sectionOf(sec).items, "", () => { fillWork(r); again(); }, false, "項目"));
+  if (r.name) {
+    const works = worksOf(r.name);
+    if (isShipping(sec)) chain.append(pick(r, "dest", OD.destinations[r.name] || [], "", again, false, "宛先"));
+    else {
+      const sizes = [...new Set(works.map(w => w[1]).filter(Boolean))];
+      if (sizes.length || r.size) chain.append(pick(r, "size", sizes, "", again, false, "判型"));
+      const colors = [...new Set(works.filter(w => !r.size || w[1] === r.size).map(w => w[2]).filter(c => c && c !== "0"))];
+      if (colors.length || num(r.colors)) chain.append(flex(pick(r, "colors", colors, "", again, true, "色数"), unit(num(r.colors) ? "c" : "")));
+    }
+    if ((OD.parts[r.name] || []).length || r.part) chain.append(pick(r, "part", OD.parts[r.name] || [], "", again, false, "部品名"));
+  }
   const qty = field(r, "qty", "n");
   qty.title = "台数(数量)";
-  return [td(name), td(part), td(flex(size, color, unit("c ×"), qty, unit("台")))];
+  return [td(chain, "chaincell"), td(qty)];
+}
+
+// 区分を選ぶ欄。選んだ区分の項目だけが、右の欄の候補になる
+function categoryPick(sec) {
+  const s = el("select");
+  const used = new Set(secKeys(model));
+  const option = (label, value) => { const o = el("option", "", label); o.value = value; s.append(o); };
+  option("区分▼", BLANK);
+  for (const x of OD.sections) if (secKey(x.label) === sec || !used.has(secKey(x.label))) option(shortName(x.label), secKey(x.label));
+  if (sec !== BLANK && !OD.sections.some(x => secKey(x.label) === sec)) option(shortName(sec.slice(PREFIX.length)), sec);
+  option("この区分を消す", "remove");
+  s.value = sec;
+  s.classList.toggle("empty", sec === BLANK);
+  s.onchange = () => {
+    if (model[sec].some(r => r.name) && !confirm("この区分の行を消します。よいですか?")) { s.value = sec; return; }
+    delete model[sec];
+    if (s.value !== "remove") model[s.value] = [{}];
+    if (!secKeys(model).length) model[BLANK] = [{}];
+    render(); lookup();
+  };
+  const box = el("div", "cat");
+  box.append(s);
+  return box;
 }
 
 // ---- 画面の組み立て ----
-const W = [13, 41, 24, 49, 18, 21, 28];   // 区分, 項目, 部品, 判型・色・台, 単価, 金額, 備考 = 194mm
-function section(t, sec, label) {
+const W = [18, 98, 16, 17, 21, 24];   // 区分, 項目, 数量, 単価, 金額, 備考 = 194mm
+function section(t, sec) {
   model[sec].forEach((r, i) => {
     const tr = el("tr");
     if (i === 0) {
-      const c = td(label, "lab"); c.rowSpan = model[sec].length;
+      const c = td(categoryPick(sec), "lab"); c.rowSpan = model[sec].length;
       c.style.whiteSpace = "normal";
       const add = el("button", "add screen-only", "+行"); add.type = "button";
       add.onclick = () => { model[sec].push({}); render(); };
@@ -644,6 +694,7 @@ function section(t, sec, label) {
     amount.onfocus = () => { amount.value = has(r.over) ? r.over : (lineAmount(sec, r) || ""); };
     amount.oninput = () => { if (amount.value === "") delete r.over; else r.over = amount.value; recalc(); };
     amount.onblur = () => recalc();
+    if (sec === BLANK) tr.classList.add("nocat");
     cells.push({ sec, i, row: r, amount, price });
     tr.append(...cellsFor(sec, r), td(price, "num"), td(amount, "num"), td(field(r, "note")));
     t.append(tr);
@@ -687,12 +738,19 @@ function render() {
   list.id = "clients";
   list.append(...OD.clients.map(n => Object.assign(el("option"), { value: n })));
 
-  const tables = secKeys(model).map(sec => {
-    model[sec] ||= [{}];
+  const header = table(W), names = el("tr");
+  for (const h of ["区分", "項目", "数量", "単価", "金額", "備考"]) names.append(td(h, "lab"));
+  header.append(names);
+  if (!secKeys(model).length) model[BLANK] = [{}];
+  const tables = [header, ...secKeys(model).map(sec => {
     const t = table(W);
-    section(t, sec, sectionOf(sec).label);
+    section(t, sec);
     return t;
-  });
+  })];
+  const addSection = el("button", "addsec screen-only", "+ 区分を追加");
+  addSection.type = "button";
+  addSection.onclick = () => { model[BLANK] ||= [{}]; render(); };
+  tables.push(addSection);
 
   const t4 = table([13, 97, 24, 19, 21, 20]);
   const memo = el("textarea"); memo.value = model.memo; memo.oninput = () => { model.memo = memo.value; save(); };

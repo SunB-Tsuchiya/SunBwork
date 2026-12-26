@@ -85,6 +85,17 @@ class SheetController extends Controller
                 $parts[$row->item_name][] = (string) $row->part_name;
             });
 
+        // 出荷の項目は、過去の備考を宛先の候補にする(専用の列がないため)
+        $destinations = [];
+        OndemandHistoryLine::query()->active($companyId)->toBase()->where('category', 'like', '%出荷%')
+            ->whereNotNull('item_name')->whereNotNull('remarks')
+            ->selectRaw('item_name, remarks, COUNT(*) as n')->groupBy('item_name', 'remarks')->orderByDesc('n')->get()
+            ->each(function ($row) use (&$destinations) {
+                if (count($destinations[$row->item_name] ?? []) < 30) {
+                    $destinations[$row->item_name][] = (string) $row->remarks;
+                }
+            });
+
         return [
             'company' => self::COMPANY,
             'sections' => array_values(array_filter(array_map(
@@ -97,6 +108,7 @@ class SheetController extends Controller
                 $w->color_count === null ? '' : (string) (float) $w->color_count, (int) $w->n,
             ])->values(),
             'parts' => (object) $parts,
+            'destinations' => (object) $destinations,
             'clients' => array_column($this->catalog->clients($companyId), 'name'),
         ];
     }
