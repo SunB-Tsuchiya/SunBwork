@@ -18,16 +18,15 @@ class OndemandEstimateLine extends Model
         ];
     }
 
-    /** 見積書の「項目」欄。指定がなければ、部品名・項目・判型・色数から作る */
+    /** 見積書の「項目」欄。指定がなければ、部品名と項目 */
     public function displayLabel(): string
     {
-        if (filled($this->label)) {
-            return $this->label;
-        }
+        return filled($this->label) ? $this->label : implode('　', array_filter([$this->part_name, $this->item_name]));
+    }
 
-        return implode('　', array_filter([
-            $this->part_name, $this->item_name, $this->format_size,
-            $this->color_count ? $this->color_count.'色' : null,
-        ]));
+    /** 見積書の「仕様」欄（判型と色数） */
+    public function spec(): string
+    {
+        return implode('　', array_filter([$this->format_size, $this->color_count ? $this->color_count.'色' : null]));
     }
 }

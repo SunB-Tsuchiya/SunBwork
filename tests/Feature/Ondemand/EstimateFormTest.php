@@ -10,41 +10,29 @@ use Tests\TestCase;
 /** 値はすべて架空。DB は使わない */
 class EstimateFormTest extends TestCase
 {
-    public function test_様式に明細と合計の式が入る(): void
-    {
-        $sheet = (new EstimateForm)->spreadsheet($this->estimate(2))->getSheet(0);
-
-        $this->assertSame('架空商事　御中', $sheet->getCell('A11')->getValue());
-        $this->assertSame('架空の項目0', $sheet->getCell('A20')->getValue());
-        // 1行目も小計に含める
-        $this->assertSame('=SUM(G20:G44)-H47', $sheet->getCell('H45')->getValue());
-        // 100×2行 - 値引き50 = 150、非課税 100
-        $this->assertEquals(50, $sheet->getCell('H45')->getCalculatedValue());
-        $this->assertEquals(5, $sheet->getCell('H46')->getCalculatedValue());
-        $this->assertEquals(100, $sheet->getCell('H47')->getValue());
-        $this->assertEquals(155, $sheet->getCell('H48')->getCalculatedValue());
-    }
-
-    public function test_25行を超えても合計が合う(): void
-    {
-        $sheet = (new EstimateForm)->spreadsheet($this->estimate(30))->getSheet(0);
-
-        // 30行 + 値引き1行 = 31行なので、6行増える
-        $this->assertSame('合計', $sheet->getCell('G54')->getValue());
-        $this->assertEquals(30 * 100 - 50 - 100, $sheet->getCell('H51')->getCalculatedValue());
-        $this->assertEquals(2950 + 285, $sheet->getCell('H54')->getCalculatedValue());
-    }
-
-    /** 1行100円。最後の行は非課税。値引き50円 */
-    private function estimate(int $count): OndemandEstimate
+    public function test_区分ごとに小計し_合計の式が合う(): void
     {
         $estimate = new OndemandEstimate([
             'estimate_date' => '2026-12-26', 'client_name' => '架空商事', 'product_name' => '架空冊子', 'adjustment' => -50,
         ]);
-        $estimate->setRelation('lines', collect(range(0, $count - 1))->map(fn ($i) => (new OndemandEstimateLine)->forceFill([
-            'label' => "架空の項目{$i}", 'quantity' => 10, 'unit_price' => 10, 'amount' => 100, 'tax_free' => $i === $count - 1,
-        ])));
+        $line = fn (?string $category, int $amount, bool $free = false) => (new OndemandEstimateLine)->forceFill([
+            'category' => $category, 'item_name' => '架空項目', 'quantity' => 1, 'unit_price' => $amount,
+            'amount' => $amount, 'tax_free' => $free, 'format_size' => 'A4', 'color_count' => 4,
+        ]);
+        $estimate->setRelation('lines', collect([$line('区分1', 100), $line('区分1', 200), $line(null, 1000, true)]));
 
-        return $estimate;
+        $sheet = (new EstimateForm)->spreadsheet($estimate)->getSheet(0);
+
+        $this->assertSame('架空商事　御中', $sheet->getCell('A4')->getValue());
+        $this->assertSame('区分1', $sheet->getCell('A15')->getValue());
+        $this->assertSame('A4　4色', $sheet->getCell('C15')->getValue());
+        $this->assertEquals(300, $sheet->getCell('F17')->getCalculatedValue());
+        $this->assertSame('その他', $sheet->getCell('A18')->getValue());
+        $this->assertEquals(1000, $sheet->getCell('F19')->getCalculatedValue());
+        // 小計 1300、調整 -50、非課税 1000 → 税は (1300-50-1000) の 10% = 25
+        $this->assertEquals(1300, $sheet->getCell('F21')->getCalculatedValue());
+        $this->assertEquals(25, $sheet->getCell('F24')->getCalculatedValue());
+        $this->assertEquals(1275, $sheet->getCell('F25')->getCalculatedValue());
+        $this->assertEquals(1275, $sheet->getCell('F11')->getCalculatedValue());
     }
 }

@@ -75,23 +75,20 @@ class EstimateController extends Controller
     public function print(Request $request, int $estimate, EstimateForm $form)
     {
         $estimate = $this->find($this->ondemandCompanyId($request->user()), $estimate)->load('lines');
-        $rows = $form->rows($estimate);
-        $date = $estimate->estimate_date;
-
         return view('ondemand.estimate_print', [
             'estimate' => $estimate,
-            'rows' => $rows,
-            'taxFree' => array_sum(array_map(fn ($row) => $row['tax_free'] ? $row['amount'] : 0, $rows)),
+            'sections' => $form->sections($estimate),
+            'taxFree' => $form->taxFree($estimate),
             'taxRate' => self::TAX_RATE,
-            'date' => $date ? '令和'.($date->year - 2018).'年'.$date->month.'月'.$date->day.'日' : '',
+            'date' => $form->date($estimate),
             'addressee' => $form->addressee($estimate),
-            'subject' => $form->subject($estimate),
+            'company' => EstimateForm::COMPANY,
             'address' => EstimateForm::ADDRESS,
             'tel' => EstimateForm::TEL,
         ]);
     }
 
-    /** SB の見積書の様式（Excel）で出力する */
+    /** 見積書を Excel で出力する */
     public function excel(Request $request, int $estimate, EstimateForm $form)
     {
         $estimate = $this->find($this->ondemandCompanyId($request->user()), $estimate)->load('lines');
@@ -196,8 +193,9 @@ class EstimateController extends Controller
                     ->selectRaw('category, item_name, format_size, color_count, COUNT(*) as n')
                     ->groupBy('category', 'item_name', 'format_size', 'color_count')
                     ->orderByDesc('n')->get(),
-                'parts' => $lines()->whereNotNull('part_name')->select('part_name')
-                    ->groupBy('part_name')->orderByRaw('COUNT(*) DESC')->limit(300)->pluck('part_name'),
+                // 項目ごとの部品名（多い順）
+                'parts' => $lines()->whereNotNull('part_name')->whereNotNull('item_name')
+                    ->select('item_name', 'part_name')->groupBy('item_name', 'part_name')->orderByRaw('COUNT(*) DESC')->get(),
                 'clients' => array_column($this->catalog->clients($companyId), 'name'),
             ],
         ]);
@@ -216,6 +214,9 @@ class EstimateController extends Controller
             'contact' => ['nullable', 'string', 'max:100'],
             'product_name' => ['nullable', 'string', 'max:500'],
             'copies' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'size_label' => ['nullable', 'string', 'max:100'],
+            'color_label' => ['nullable', 'string', 'max:100'],
+            'rough' => ['boolean'],
             'person' => ['nullable', 'string', 'max:100'],
             'memo' => ['nullable', 'string', 'max:2000'],
             'adjustment' => ['nullable', 'integer', 'between:-1000000000,1000000000'],
