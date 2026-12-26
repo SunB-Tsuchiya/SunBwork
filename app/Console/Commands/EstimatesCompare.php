@@ -2,10 +2,12 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Estimates\KeyRules;
 use App\Services\Estimates\PriceHistory;
+use App\Services\Estimates\PriceLookup;
 use Illuminate\Console\Command;
 
-// Python版の引き当て結果(標準入力のJSON)と、PHP版の結果を比べる。件数だけを表示し、金額や品名は出さない。
+// Python版の結果(標準入力のJSON。1行に1条件)と、PHP版の結果を比べる。件数だけを表示し、金額や品名は出さない。
 // 使い方: 見積アプリ側の analysis/compare_php.py から呼ばれる。
 class EstimatesCompare extends Command
 {
@@ -13,20 +15,28 @@ class EstimatesCompare extends Command
 
     protected $description = '単価の引き当てが Python 版と同じかを確かめる';
 
+    private const LABELS = ['rules' => 'キーを作る決まり', 'lookup' => '価格履歴', 'unit' => '1行分の単価', 'basis' => '単価の根拠'];
+
     public function handle(): int
     {
         $history = new PriceHistory;
-        $total = $bad = $found = 0;
-        $kinds = [];
+        $total = $bad = [];
         while (($line = fgets(STDIN)) !== false) {
             $case = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
-            $got = $history->lookup($case['keys'], $case['before'], $case['n'], $case['strategy']);
-            $total++;
-            $found += $got !== null;
+            $type = $case['type'];
+            $got = match ($type) {
+                'rules' => [
+                    'bucket' => KeyRules::bucket($case['size']),
+                    'classify' => KeyRules::classify($case['name']),
+                    'band' => KeyRules::band((float) $case['qty']),
+                ],
+                'lookup' => $history->lookup($case['keys'], $case['before'], $case['n'], $case['strategy']),
+                'unit' => (new PriceLookup($history, $case['hikes']))->unitPrice($case['row'], $case['size'], $case['before']),
+                'basis' => (new PriceLookup($history, $case['hikes']))->basis($case['row'], $case['size'], $case['before']),
+            };
+            $total[$type] = ($total[$type] ?? 0) + 1;
             if (! $this->same($case['expect'], $got)) {
-                $bad++;
-                $kind = $case['keys'][count($case['keys']) - 1][0].' / '.$case['strategy'];
-                $kinds[$kind] = ($kinds[$kind] ?? 0) + 1;
+                $bad[$type] = ($bad[$type] ?? 0) + 1;
             }
         }
         if (! $total) {
@@ -34,12 +44,11 @@ class EstimatesCompare extends Command
 
             return self::FAILURE;
         }
-        $this->line('比べた条件: '.number_format($total).' 件(うち実績あり '.number_format($found).' 件)');
+        foreach ($total as $type => $count) {
+            $this->line(self::LABELS[$type].': '.number_format($count).' 件中、不一致 '.number_format($bad[$type] ?? 0).' 件');
+        }
         if ($bad) {
-            $this->error('一致しない条件: '.number_format($bad).' 件');
-            foreach ($kinds as $kind => $count) {
-                $this->line("  {$kind}: {$count}");
-            }
+            $this->error('一致しない条件があります');
 
             return self::FAILURE;
         }
@@ -48,23 +57,25 @@ class EstimatesCompare extends Command
         return self::SUCCESS;
     }
 
-    private function same(?array $expect, ?array $got): bool
+    // 数値は誤差を許し、それ以外は型まで同じであること
+    private function same(mixed $expect, mixed $got): bool
     {
-        if ($expect === null || $got === null) {
-            return $expect === null && $got === null;
+        if ((is_int($expect) || is_float($expect)) && (is_int($got) || is_float($got))) {
+            return abs($expect - $got) <= 1e-9 * max(1.0, abs($expect));
         }
-        foreach (['price', 'low', 'high'] as $field) {
-            $a = $expect[$field];
-            $b = $got[$field];
-            if (is_string($a) || is_string($b)) {
-                if ($a !== $b) {
-                    return false;
-                }
-            } elseif (abs($a - $b) > 1e-9 * max(1.0, abs($a))) {
+        if (is_array($expect) && is_array($got)) {
+            if (count($expect) !== count($got)) {
                 return false;
             }
+            foreach ($expect as $key => $value) {
+                if (! array_key_exists($key, $got) || ! $this->same($value, $got[$key])) {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
-        return $expect['count'] === $got['count'] && PriceHistory::keyText($expect['key']) === PriceHistory::keyText($got['key']);
+        return $expect === $got;
     }
 }
