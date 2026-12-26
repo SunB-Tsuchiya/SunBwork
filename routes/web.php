@@ -1884,6 +1884,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             Route::put('estimates/{estimate}', 'update')->whereNumber('estimate')->name('estimates.update');
             Route::delete('estimates/{estimate}', 'destroy')->whereNumber('estimate')->name('estimates.destroy');
             Route::get('estimates/{estimate}/print', 'print')->whereNumber('estimate')->name('estimates.print');
+            Route::get('estimates/{estimate}/excel', 'excel')->whereNumber('estimate')->name('estimates.excel');
             Route::get('past/clients', 'pastClients')->name('past.clients');
             Route::get('past/clients/{client}/jobs', 'pastJobs')->name('past.jobs');
             Route::get('past/clients/{client}/jobs/{job}', 'draft')->name('past.draft');

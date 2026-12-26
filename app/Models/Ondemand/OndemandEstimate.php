@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class OndemandEstimate extends Model
 {
     protected $fillable = [
-        'company_id', 'user_id', 'estimate_date', 'client_name', 'product_name', 'copies', 'person', 'memo',
+        'company_id', 'user_id', 'estimate_date', 'client_name', 'contact', 'product_name', 'copies', 'person', 'memo',
         'subtotal', 'adjustment', 'total', 'tax',
     ];
 

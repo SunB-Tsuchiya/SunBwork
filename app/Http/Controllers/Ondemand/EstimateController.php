@@ -4,14 +4,15 @@ namespace App\Http\Controllers\Ondemand;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
-use App\Models\Company;
 use App\Models\Ondemand\OndemandEstimate;
 use App\Models\Ondemand\OndemandHistoryLine;
+use App\Services\Ondemand\EstimateForm;
 use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /** オンデマンドの見積書 */
 class EstimateController extends Controller
@@ -71,15 +72,34 @@ class EstimateController extends Controller
         return to_route('ondemand.estimates.index')->with('success', '見積を削除しました。');
     }
 
-    public function print(Request $request, int $estimate)
+    public function print(Request $request, int $estimate, EstimateForm $form)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $estimate = $this->find($this->ondemandCompanyId($request->user()), $estimate)->load('lines');
+        $rows = $form->rows($estimate);
+        $date = $estimate->estimate_date;
 
         return view('ondemand.estimate_print', [
-            'estimate' => $this->find($companyId, $estimate)->load('lines'),
-            'company' => Company::find($companyId),
+            'estimate' => $estimate,
+            'rows' => $rows,
+            'taxFree' => array_sum(array_map(fn ($row) => $row['tax_free'] ? $row['amount'] : 0, $rows)),
             'taxRate' => self::TAX_RATE,
+            'date' => $date ? '令和'.($date->year - 2018).'年'.$date->month.'月'.$date->day.'日' : '',
+            'addressee' => $form->addressee($estimate),
+            'subject' => $form->subject($estimate),
+            'address' => EstimateForm::ADDRESS,
+            'tel' => EstimateForm::TEL,
         ]);
+    }
+
+    /** SB の見積書の様式（Excel）で出力する */
+    public function excel(Request $request, int $estimate, EstimateForm $form)
+    {
+        $estimate = $this->find($this->ondemandCompanyId($request->user()), $estimate)->load('lines');
+        $book = $form->spreadsheet($estimate);
+        // ファイル名に使えない文字は除く
+        $name = preg_replace('/[\\\/:*?"<>|\x00-\x1F]/u', '', '御見積書_'.$estimate->client_name.'_'.$estimate->estimate_date?->format('Ymd'));
+
+        return response()->streamDownload(fn () => (new Xlsx($book))->save('php://output'), $name.'.xlsx');
     }
 
     /** 単価の問い合わせ */
@@ -193,12 +213,15 @@ class EstimateController extends Controller
         $input = $request->validate([
             'estimate_date' => ['required', 'date_format:Y-m-d'],
             'client_name' => ['nullable', 'string', 'max:255'],
+            'contact' => ['nullable', 'string', 'max:100'],
             'product_name' => ['nullable', 'string', 'max:500'],
             'copies' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'person' => ['nullable', 'string', 'max:100'],
             'memo' => ['nullable', 'string', 'max:2000'],
             'adjustment' => ['nullable', 'integer', 'between:-1000000000,1000000000'],
             'lines' => ['required', 'array', 'min:1', 'max:200'],
+            'lines.*.label' => ['nullable', 'string', 'max:500'],
+            'lines.*.tax_free' => ['boolean'],
             'lines.*.category' => ['nullable', 'string', 'max:100'],
             'lines.*.item_name' => ['nullable', 'string', 'max:191'],
             'lines.*.part_name' => ['nullable', 'string', 'max:500'],
@@ -224,12 +247,13 @@ class EstimateController extends Controller
         $subtotal = array_sum(array_column($lines, 'amount'));
         $adjustment = (int) ($input['adjustment'] ?? 0);
         $total = $subtotal + $adjustment;
+        $taxFree = array_sum(array_map(fn ($line) => ($line['tax_free'] ?? false) ? $line['amount'] : 0, $lines));
 
-        DB::transaction(function () use ($request, $companyId, $estimate, $input, $lines, $subtotal, $adjustment, $total) {
+        DB::transaction(function () use ($request, $companyId, $estimate, $input, $lines, $subtotal, $adjustment, $total, $taxFree) {
             $estimate->fill(array_diff_key($input, ['lines' => true]) + ['user_id' => $request->user()->id]);
             $estimate->fill([
                 'company_id' => $companyId, 'subtotal' => $subtotal, 'adjustment' => $adjustment,
-                'total' => $total, 'tax' => (int) floor(max(0, $total) * self::TAX_RATE / 100),
+                'total' => $total, 'tax' => (int) round(max(0, $total - $taxFree) * self::TAX_RATE / 100),
             ])->save();
             $estimate->lines()->delete();
             $estimate->lines()->createMany($lines);

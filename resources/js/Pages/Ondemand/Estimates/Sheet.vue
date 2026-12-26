@@ -21,6 +21,7 @@ const DRAFT_KEY = 'ondemand.estimate.draft';
 let serial = 0;
 const newLine = (values = {}) => ({
     key: ++serial,
+    label: '', tax_free: false,
     category: '', item_name: '', part_name: '', format_size: '', color_count: '',
     quantity: '', unit_price: '', amount_override: null, note: '',
     manual: false, price_source: null, price_date: null, info: null,
@@ -28,7 +29,7 @@ const newLine = (values = {}) => ({
 });
 
 const blank = () => ({
-    estimate_date: props.today, client_name: '', product_name: '', copies: '', person: props.person,
+    estimate_date: props.today, client_name: '', contact: '', product_name: '', copies: '', person: props.person,
     memo: '', adjustment: '', lines: [newLine(), newLine(), newLine()],
 });
 
@@ -146,7 +147,10 @@ const calc = (l) => Math.round((Number(l.quantity) || 0) * (Number(l.unit_price)
 const amount = (l) => (l.amount_override === null || l.amount_override === '' ? calc(l) : Number(l.amount_override));
 const subtotal = computed(() => form.value.lines.reduce((sum, l) => sum + amount(l), 0));
 const total = computed(() => subtotal.value + (Number(form.value.adjustment) || 0));
-const tax = computed(() => Math.floor((Math.max(0, total.value) * props.taxRate) / 100));
+const taxFree = computed(() => form.value.lines.filter((l) => l.tax_free).reduce((sum, l) => sum + amount(l), 0));
+// 見積書の「項目」欄。空なら、この内容が出る
+const autoLabel = (l) => [l.part_name, l.item_name, l.format_size, Number(l.color_count) ? `${Number(l.color_count)}色` : ''].filter(Boolean).join('　');
+const tax = computed(() => Math.round((Math.max(0, total.value - taxFree.value) * props.taxRate) / 100));
 
 const addLine = () => form.value.lines.push(newLine());
 const removeLine = (i) => form.value.lines.splice(i, 1);
@@ -160,8 +164,9 @@ const payload = () => ({
     copies: nullable(form.value.copies),
     adjustment: nullable(form.value.adjustment),
     lines: form.value.lines
-        .filter((l) => l.item_name || l.part_name || amount(l))
+        .filter((l) => l.label || l.item_name || l.part_name || amount(l))
         .map((l) => ({
+            label: l.label, tax_free: l.tax_free,
             category: l.category, item_name: l.item_name, part_name: l.part_name, format_size: l.format_size,
             color_count: nullable(l.color_count), quantity: nullable(l.quantity), unit_price: nullable(l.unit_price),
             amount_override: nullable(l.amount_override), note: l.note, manual: l.manual,
@@ -184,6 +189,8 @@ const save = (after, failed) => {
     else router.post(route('ondemand.estimates.store'), payload(), options);
 };
 
+const excel = () => save((id) => (window.location = route('ondemand.estimates.excel', id)));
+
 const print = () => {
     // 保存の後で開くと止められるので、先に窓を作っておく
     const win = window.open('', '_blank');
@@ -202,7 +209,7 @@ const reset = () => {
 
 const pastOpen = ref(false);
 const useDraft = (draft) => {
-    const filled = form.value.lines.some((l) => l.item_name);
+    const filled = form.value.lines.some((l) => l.item_name || l.label);
     if (filled && !confirm('いまの明細を、選んだ仕事の内容に置き換えます。よいですか？')) return;
     const next = fromDraft(draft);
     form.value = { ...form.value, client_name: next.client_name, product_name: next.product_name, lines: next.lines };
@@ -220,6 +227,7 @@ const input = 'w-full rounded border-gray-300 px-1.5 py-1 text-sm';
         <div class="rounded bg-white p-4 shadow">
             <div class="mb-4 flex flex-wrap items-center gap-2">
                 <button type="button" :class="button" :disabled="saving" @click="print">印刷 / PDFに保存</button>
+                <button type="button" :class="button" :disabled="saving" @click="excel">Excelで出力</button>
                 <button type="button" :class="button" @click="reset">新しい見積</button>
                 <button type="button" :class="button" @click="pastOpen = true">過去の仕事から作る</button>
                 <button type="button" class="rounded-md bg-cyan-700 px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40" :disabled="saving" @click="save()">保存</button>
@@ -233,7 +241,10 @@ const input = 'w-full rounded border-gray-300 px-1.5 py-1 text-sm';
                 <label class="md:col-span-2">得意先
                     <input v-model="form.client_name" list="od-clients" :class="input" @change="lookup(form.lines)" />
                 </label>
-                <label class="md:col-span-4">品名<input v-model="form.product_name" :class="input" /></label>
+                <label class="md:col-span-1">先方の担当者
+                    <input v-model="form.contact" :class="input" placeholder="空なら「御中」" />
+                </label>
+                <label class="md:col-span-3">品名<input v-model="form.product_name" :class="input" /></label>
                 <label>部数<input v-model="form.copies" type="number" min="0" :class="input" /></label>
                 <label>日付<input v-model="form.estimate_date" type="date" :class="input" /></label>
                 <label>担当<input v-model="form.person" :class="input" /></label>
@@ -258,7 +269,8 @@ const input = 'w-full rounded border-gray-300 px-1.5 py-1 text-sm';
                         </tr>
                     </thead>
                     <tbody>
-                        <tr v-for="(l, i) in form.lines" :key="l.key" class="border-b align-top">
+                        <template v-for="(l, i) in form.lines" :key="l.key">
+                        <tr class="align-top">
                             <td class="py-1 pr-1">
                                 <select v-model="l.category" :class="input" @change="onWorkChange(l, 'category')">
                                     <option value=""></option>
@@ -300,9 +312,18 @@ const input = 'w-full rounded border-gray-300 px-1.5 py-1 text-sm';
                                 <input :value="l.amount_override ?? calc(l)" type="number" step="1" :class="[input, 'text-right', l.amount_override === null ? '' : 'font-semibold text-blue-700']" @change="l.amount_override = $event.target.value === '' ? null : Math.round(Number($event.target.value))" />
                                 <button v-if="l.amount_override !== null" type="button" class="block w-full text-right text-xs text-gray-500 underline" @click="l.amount_override = null">台数×単価に戻す</button>
                             </td>
-                            <td class="py-1 pr-1"><input v-model="l.note" :class="input" /></td>
+                            <td class="py-1 pr-1">
+                                <input v-model="l.note" :class="input" />
+                                <label class="mt-1 flex items-center gap-1 text-xs text-gray-600"><input v-model="l.tax_free" type="checkbox" class="rounded border-gray-300" />非課税</label>
+                            </td>
                             <td class="py-1 text-center"><button type="button" class="text-gray-400 hover:text-red-600" title="この行を消す" @click="removeLine(i)">×</button></td>
                         </tr>
+                        <tr class="border-b">
+                            <td class="pb-2 pr-2 text-right text-xs text-gray-500">見積書の項目名</td>
+                            <td colspan="6" class="pb-2 pr-1"><input v-model="l.label" :class="input" :placeholder="autoLabel(l) || '送料など、自由に入力できます'" /></td>
+                            <td colspan="3"></td>
+                        </tr>
+                        </template>
                     </tbody>
                 </table>
             </div>
@@ -334,11 +355,12 @@ const input = 'w-full rounded border-gray-300 px-1.5 py-1 text-sm';
             </div>
 
             <div class="mt-4 flex flex-wrap justify-between gap-6 text-sm">
-                <label class="min-w-[18rem] flex-1">備考<textarea v-model="form.memo" rows="6" :class="input"></textarea></label>
+                <label class="min-w-[18rem] flex-1">社内メモ（見積書には出ません）<textarea v-model="form.memo" rows="6" :class="input"></textarea></label>
                 <table class="w-80 self-start">
                     <tbody>
                         <tr class="border-b"><th class="py-1 text-left">小　計</th><td class="text-right">{{ yen(subtotal) }}</td></tr>
                         <tr class="border-b"><th class="py-1 text-left">調　整<span class="block text-xs font-normal text-gray-500">値引きはマイナスで</span></th><td><input v-model="form.adjustment" type="number" step="1" :class="[input, 'text-right']" /></td></tr>
+                        <tr v-if="taxFree" class="border-b"><th class="py-1 text-left">うち非課税</th><td class="text-right">{{ yen(taxFree) }}</td></tr>
                         <tr class="border-b"><th class="py-1 text-left">合　計</th><td class="text-right text-lg font-bold">{{ yen(total) }}</td></tr>
                         <tr class="border-b"><th class="py-1 text-left">消費税 {{ taxRate }}%</th><td class="text-right">{{ yen(tax) }}</td></tr>
                         <tr><th class="py-1 text-left">税込価格</th><td class="text-right text-lg">{{ yen(total + tax) }}</td></tr>

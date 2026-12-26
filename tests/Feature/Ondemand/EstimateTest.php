@@ -64,11 +64,11 @@ class EstimateTest extends TestCase
         ])->assertRedirect();
 
         $estimate = OndemandEstimate::firstOrFail();
-        $this->assertSame([1101, 1096, 109], [(int) $estimate->subtotal, (int) $estimate->total, (int) $estimate->tax]);
+        $this->assertSame([1101, 1096, 110], [(int) $estimate->subtotal, (int) $estimate->total, (int) $estimate->tax]);
 
         $this->actingAs($user)->get(route('ondemand.estimates.edit', $estimate->id))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Ondemand/Estimates/Sheet', false)->has('estimate.lines', 2));
-        $this->actingAs($user)->get(route('ondemand.estimates.print', $estimate->id))->assertOk()->assertSee('御見積書')->assertSee('1,205');
+        $this->actingAs($user)->get(route('ondemand.estimates.print', $estimate->id))->assertOk()->assertSee('御見積書')->assertSee('1,206');
         $this->actingAs($user)->get(route('ondemand.estimates.index'))->assertOk();
     }
 
