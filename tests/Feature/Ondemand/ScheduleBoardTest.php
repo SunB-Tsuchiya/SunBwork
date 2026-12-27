@@ -56,25 +56,28 @@ class ScheduleBoardTest extends TestCase
         $this->actingAs($user)->get(route('ondemand.sales_reps.index'))->assertOk();
     }
 
-    public function test_非表示の間は_選んだAdminだけが使える(): void
+    public function test_非表示の間は_選んだ人だけが使える(): void
     {
         $company = $this->company('TEST_SB3');
         \App\Models\Ondemand\OndemandAccessSetting::where('company_id', $company->id)->update(['enabled' => false]);
         $admin = $this->user($company, 'other');
         $admin->forceFill(['user_role' => 'admin'])->save();
         $member = $this->user($company, 'ondemand');
+        $general = $this->user($company, 'other');
         $level = fn (User $u) => \App\Services\Ondemand\Access::level($u->fresh());
 
         $this->assertNull($level($admin));
-        foreach ([$admin, $member] as $u) {
+        $this->assertNull($level($general));
+        foreach ([$admin, $member, $general] as $u) {
             \App\Models\Ondemand\OndemandViewer::create(['company_id' => $company->id, 'user_id' => $u->id]);
         }
         $this->assertSame('manage', $level($admin));
+        $this->assertSame('view', $level($general));
         $this->assertNull($level($member));
         $super = $this->user($company, 'other');
         $super->forceFill(['user_role' => 'superadmin'])->save();
         $this->actingAs($super)->withSession(['superadmin_context.company_id' => $company->id])->get(route('superadmin.ondemand_access.index'))->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 1)->where('users.0.is_admin', true));
+            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 2));
     }
 
     public function test_オンデマンド以外の人は見るだけで_見積の番号も渡らない(): void
@@ -177,9 +180,10 @@ class ScheduleBoardTest extends TestCase
         $this->actingAs($viewer)->get(route('ondemand.clients.index'))->assertForbidden();
         $this->actingAs($member)->get(route('ondemand.board'))->assertOk();
 
-        // OFF にすると SuperAdmin 以外は使えない
+        // OFF にすると、SuperAdmin と表で選んだ人だけになる
         $this->actingAs($root)->putJson(route('ondemand.access.save'), ['enabled' => false, 'items' => []])->assertOk();
-        foreach ([$viewer, $member, $admin] as $user) {
+        $this->actingAs($viewer)->get(route('ondemand.board'))->assertOk();
+        foreach ([$member, $admin] as $user) {
             $this->actingAs($user)->get(route('ondemand.board'))->assertForbidden();
         }
         $this->actingAs($root)->get(route('ondemand.board'))->assertOk();

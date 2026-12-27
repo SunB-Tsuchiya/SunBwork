@@ -84,7 +84,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
             <slot name="note">
                 <p class="text-sm text-gray-500">
                     「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
-                    OFF の間は、SuperAdmin と、下の表で ON にした <strong>Admin</strong> だけが使えます（登録や変更もできます）。オンデマンド部署には表示されません。変更したら、「保存する」を押してください。
+                    OFF の間は、SuperAdmin と、下の表で ON にした人だけが使えます（Admin は登録や変更もできます。ほかの人は見るだけです）。オンデマンド部署には表示されません。変更したら、「保存する」を押してください。
                 </p>
             </slot>
 

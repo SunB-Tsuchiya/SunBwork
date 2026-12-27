@@ -41,9 +41,13 @@ class Access
             return null;
         }
         $selected = fn (): bool => OndemandViewer::where('company_id', $user->company_id)->where('user_id', $user->id)->exists();
-        // 非表示の間は、表で選んだ Admin だけが使える(公開前の確認用)
+        // 非表示の間は、表で選んだ人だけが使える(公開前の確認用)。Admin は登録や変更もでき、ほかの人は見るだけ
         if (! OndemandAccessSetting::where('company_id', $user->company_id)->where('enabled', true)->exists()) {
-            return $user->isAdmin() && $selected() ? self::MANAGE : null;
+            if (! $selected() || ($user->isAdmin() === false && self::belongs($user))) {
+                return null;
+            }
+
+            return $user->isAdmin() ? self::MANAGE : self::VIEW;
         }
         if (self::belongs($user)) {
             return self::MANAGE;
