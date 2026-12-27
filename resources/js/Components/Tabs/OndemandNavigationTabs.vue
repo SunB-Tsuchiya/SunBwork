@@ -13,6 +13,7 @@ const current = computed(() => {
     if (page.component.startsWith('Ondemand/Access/')) return 'access';
     if (page.component.startsWith('Ondemand/Estimates/')) return 'estimate_list';
     if (page.component.startsWith('Ondemand/Tickets/')) return 'tickets';
+    if (page.component.startsWith('Ondemand/Yearly/')) return 'yearly';
     if (page.component.startsWith('Ondemand/SalesReps/')) return 'sales_reps';
     return page.component.startsWith('Ondemand/Settlements/') ? 'settlements' : 'past';
 });
@@ -24,12 +25,13 @@ const topTabs = computed(() => [
 ]);
 const activeTop = computed(() => {
     if (current.value === 'dashboard' || current.value === 'access') return current.value;
-    return ['board', 'tickets', 'sales_reps'].includes(current.value) ? 'schedule' : 'estimates';
+    return ['board', 'yearly', 'tickets', 'sales_reps'].includes(current.value) ? 'schedule' : 'estimates';
 });
 
 // 見積もりは作りの違う画面なので、ふつうのリンクで別のタブに開く
 const entries = computed(() => (activeTop.value === 'schedule' ? [
     { key: 'board', label: 'スケジュールボード', href: route('ondemand.board') },
+    { key: 'yearly', label: '年間予定', href: route('ondemand.yearly.index') },
     { key: 'tickets', label: '伝票一覧', href: route('ondemand.tickets.index') },
     { key: 'sales_reps', label: '営業担当管理', href: route('ondemand.sales_reps.index') },
 ] : [

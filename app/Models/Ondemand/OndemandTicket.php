@@ -25,12 +25,15 @@ class OndemandTicket extends Model
     protected $fillable = [
         'company_id', 'user_id', 'sheet_code', 'jobcode', 'title', 'client_name', 'sales_rep', 'sales_rep_id',
         'worker_id', 'memo', 'submission_date', 'delivery_date', 'status', 'image_path', 'original_filename', 'card_color',
+        'is_forecast', 'forecast_amount',
     ];
 
     protected $casts = [
         'submission_date' => 'date:Y/m/d',
         'delivery_date' => 'date:Y/m/d',
         'created_at' => 'datetime:Y/m/d',
+        'is_forecast' => 'boolean',
+        'forecast_amount' => 'float',
     ];
 
     protected $appends = ['image_url'];

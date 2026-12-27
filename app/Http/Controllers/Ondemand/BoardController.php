@@ -29,7 +29,7 @@ class BoardController extends Controller
             ->orderByDesc('updated_at')
             ->get()
             // 見積は金額が入るので、閲覧だけの人には番号も渡さない
-            ->each(fn (OndemandTicket $t) => $canManage ?: $t->makeHidden('sheet_code'));
+            ->each(fn (OndemandTicket $t) => $canManage ?: $t->makeHidden(['sheet_code', 'forecast_amount']));
 
         $this->seedColors($companyId);
 

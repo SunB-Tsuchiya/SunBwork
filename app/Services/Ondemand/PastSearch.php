@@ -25,6 +25,29 @@ class PastSearch
 
     public function build(int $companyId, CarbonImmutable $today): array
     {
+        $data = $this->collect($companyId);
+        $list = [];
+        foreach ($data['jobs'] as $job) {
+            // 画面には [明細ID, 日付, 金額, 時期の表記] だけを新しい順で渡す
+            $job['orders'] = array_map(fn ($o) => array_slice($o, 0, 4), array_reverse($job['orders']));
+            $list[] = $job;
+        }
+
+        return [
+            'clients' => array_values(array_map(fn ($c) => ['id' => $c['id'], 'name' => $c['name']], $data['clients'])),
+            'items' => $data['items'],
+            'jobs' => $list,
+            'upcoming' => $this->upcoming($list, $today),
+            'dataUntil' => $data['dataUntil'],
+        ];
+    }
+
+    /**
+     * 過去の受注を案件にまとめる。案件のキーは「得意先|案件」、
+     * 受注は古い順で [明細ID, 日付, 金額, 時期の表記, 品名, 受験票を含む品名(なければ null)]。
+     */
+    public function collect(int $companyId): array
+    {
         // 受注ごとの品目
         $items = [];
         $orderItems = [];
@@ -41,7 +64,8 @@ class PastSearch
 
         $orders = OndemandHistoryLine::query()->active($companyId)->toBase()
             ->selectRaw('source_year, '.self::ORDER_KEY.' as order_key, SUM(line_amount) as total, MAX(plate_date) as date, '
-                .'MAX(client_name) as client_name, MAX(product_name) as product, MIN(id) as ref')
+                .'MAX(client_name) as client_name, MAX(product_name) as product, MIN(id) as ref, '
+                ."MAX(CASE WHEN product_name LIKE '%受験票%' THEN product_name END) as variable_product")
             ->groupBy('source_year', 'order_key')
             ->havingRaw('SUM(line_amount) > 0')
             ->orderBy('date')->orderBy('ref')
@@ -64,24 +88,20 @@ class PastSearch
             $jobs[$key] ??= ['c' => $clients[$client]['index'], 'id' => $job, 'name' => $product, 'items' => [], 'orders' => []];
             $jobs[$key]['name'] = $product;
             $jobs[$key]['items'] += array_flip($orderItems[$row->source_year.'|'.$row->order_key] ?? []);
-            $jobs[$key]['orders'][] = [(int) $row->ref, $date, (float) $row->total, SeriesKey::slot($product)];
+            $jobs[$key]['orders'][] = [(int) $row->ref, $date, (float) $row->total, SeriesKey::slot($product), $product, $row->variable_product];
             $dataUntil = max($dataUntil, $date);
         }
 
         $notes = $this->notes($companyId);
-        $list = [];
         foreach ($jobs as $key => $job) {
-            $job['items'] = array_keys($job['items']);
-            $job['orders'] = array_reverse($job['orders']); // 新しい順
-            $job['memo'] = $notes[$key] ?? null;
-            $list[] = $job;
+            $jobs[$key]['items'] = array_keys($job['items']);
+            $jobs[$key]['memo'] = $notes[$key] ?? null;
         }
 
         return [
-            'clients' => array_values(array_map(fn ($c) => ['id' => $c['id'], 'name' => $c['name']], $clients)),
+            'clients' => array_values($clients),
             'items' => array_map('strval', array_keys($items)),
-            'jobs' => $list,
-            'upcoming' => $this->upcoming($list, $today),
+            'jobs' => $jobs,
             'dataUntil' => $dataUntil,
         ];
     }

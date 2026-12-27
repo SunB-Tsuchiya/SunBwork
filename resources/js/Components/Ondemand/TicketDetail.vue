@@ -111,6 +111,7 @@ async function dropColor(target) {
                     <div class="border-b bg-gray-50 px-5 py-4">
                         <div class="mb-1 flex flex-wrap gap-1.5">
                             <span :class="statusBadge(ticket.status)" class="rounded-full px-2.5 py-0.5 text-xs font-semibold">{{ statuses[ticket.status] ?? ticket.status }}</span>
+                            <span v-if="ticket.is_forecast" class="rounded-full bg-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-900">予定（受注番号がまだ）</span>
                             <span v-if="ticket.jobcode" class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600"># {{ ticket.jobcode }}</span>
                         </div>
                         <div class="flex items-start justify-between gap-2">
@@ -161,6 +162,7 @@ async function dropColor(target) {
                                     <a :href="route('ondemand.sheet', { open: ticket.sheet_code })" target="_blank" rel="noopener" class="rounded border border-cyan-600 px-3 py-1.5 text-sm font-medium text-cyan-700 hover:bg-cyan-50">見積を開く</a>
                                     <a :href="route('ondemand.settlements.show', ticket.sheet_code)" target="_blank" rel="noopener" class="rounded border border-cyan-600 px-3 py-1.5 text-sm font-medium text-cyan-700 hover:bg-cyan-50">精算</a>
                                 </template>
+                                <a v-if="ticket.forecast_amount != null" :href="route('ondemand.yearly.estimate', ticket.id)" target="_blank" rel="noopener" class="rounded border border-cyan-600 px-3 py-1.5 text-sm font-medium text-cyan-700 hover:bg-cyan-50">前回の内容で見積</a>
                                 <a :href="route('ondemand.tickets.edit', { ticket: ticket.id })" class="rounded bg-indigo-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-600">編集</a>
                                 <button type="button" :disabled="busy" class="rounded bg-red-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-600" @click="remove">削除</button>
                             </div>
@@ -178,6 +180,7 @@ async function dropColor(target) {
                             <div class="flex gap-2"><dt class="font-medium text-gray-500">入稿日</dt><dd>{{ ticket.submission_date || '—' }}</dd></div>
                             <div class="flex gap-2"><dt class="font-medium text-gray-500">納品日</dt><dd>{{ ticket.delivery_date || '—' }}</dd></div>
                         </div>
+                        <div v-if="canManage && ticket.forecast_amount != null" class="flex gap-2 py-2"><dt class="shrink-0 font-medium text-gray-500">前回の金額</dt><dd>{{ Math.round(ticket.forecast_amount).toLocaleString('ja-JP') }}円</dd></div>
                         <div class="flex items-center gap-2 py-2">
                             <dt class="shrink-0 font-medium text-gray-500">作業者</dt>
                             <dd>

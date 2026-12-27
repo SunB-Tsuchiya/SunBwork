@@ -131,7 +131,7 @@ const showRegister = ref(false);
                                 <td class="border px-3 py-2">{{ t.submission_date || '—' }}</td>
                                 <td class="border px-3 py-2">{{ t.delivery_date || '—' }}</td>
                                 <td class="break-words border px-3 py-2">{{ t.jobcode || '—' }}</td>
-                                <td class="break-words border px-3 py-2 font-medium text-gray-800">{{ t.title }}</td>
+                                <td class="break-words border px-3 py-2 font-medium text-gray-800"><span v-if="t.is_forecast" class="mr-1 rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-900">予定</span>{{ t.title }}</td>
                                 <td class="break-words border px-3 py-2">{{ t.client_name || '—' }}</td>
                                 <td class="break-words border px-3 py-2">{{ t.sales_rep || '—' }}</td>
                                 <td class="border px-3 py-2"><span class="rounded-full px-2 py-0.5 text-xs font-semibold" :class="statusBadge(t.status)">{{ statuses[t.status] ?? t.status }}</span></td>

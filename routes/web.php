@@ -1907,6 +1907,13 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
 
         // スケジュールボード
+        // 年間予定と可変カレンダー
+        Route::controller(\App\Http\Controllers\Ondemand\YearlyController::class)->prefix('yearly')->name('yearly.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('register', 'register')->name('register');
+            Route::post('skip', 'skip')->name('skip');
+            Route::get('estimate/{ticket}', 'estimate')->whereNumber('ticket')->name('estimate');
+        });
         Route::controller(\App\Http\Controllers\Ondemand\BoardController::class)->group(function () {
             Route::get('board', 'index')->name('board');
             Route::patch('board/colors/{colorKey}', 'updateColorAssignment')->name('board.color.update');

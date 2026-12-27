@@ -109,6 +109,10 @@ class TicketController extends Controller
         $companyId = $this->ondemandCompanyId($request->user());
         $row = $this->find($companyId, $ticket);
         $data = $this->validated($request, $companyId, $row);
+        // 受注番号が入ったら、年間予定の「予定」の印を外す
+        if (! empty($data['jobcode'])) {
+            $data['is_forecast'] = false;
+        }
         $previous = $row->image_path;
         if ($request->hasFile('image')) {
             $data += $this->storeImage($request);

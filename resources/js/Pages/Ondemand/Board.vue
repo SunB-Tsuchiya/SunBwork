@@ -220,7 +220,7 @@ const color = (t) => CARD_COLORS[t.card_color] ?? CARD_COLORS.indigo;
                                     <tr v-for="t in listTickets" :key="t.id" :draggable="canManage" class="cursor-pointer hover:bg-purple-50" @dragstart="dragged = t" @dragend="dragged = null; over = null" @click="detailId = t.id">
                                         <td class="border border-purple-100 px-2 py-1 font-mono">{{ t.jobcode || '—' }}</td>
                                         <td class="max-w-[100px] truncate border border-purple-100 px-2 py-1">{{ t.client_name || '—' }}</td>
-                                        <td class="max-w-[140px] truncate border border-purple-100 px-2 py-1">{{ t.title }}</td>
+                                        <td class="max-w-[140px] truncate border border-purple-100 px-2 py-1"><span v-if="t.is_forecast" class="mr-1 rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-900">予定</span>{{ t.title }}</td>
                                         <td class="whitespace-nowrap border border-purple-100 px-2 py-1">{{ t.sales_rep || '—' }}</td>
                                         <td class="whitespace-nowrap border border-purple-100 px-2 py-1">{{ shortDate(t.submission_date) }}</td>
                                         <td class="whitespace-nowrap border border-purple-100 px-2 py-1">{{ shortDate(t.delivery_date) }}</td>
@@ -247,7 +247,7 @@ const color = (t) => CARD_COLORS[t.card_color] ?? CARD_COLORS.indigo;
                                     </div>
                                     <div class="rounded-b-sm border-t px-2 py-0.5" :class="[color(t).border, color(t).bg]">
                                         <p class="truncate text-xs leading-tight" :class="color(t).textMain">
-                                            <span v-if="t.jobcode" class="font-medium" :class="color(t).textSub">#{{ t.jobcode }}　</span>{{ t.title }}
+                                            <span v-if="t.is_forecast" class="mr-1 rounded bg-amber-200 px-1 text-[10px] font-bold text-amber-900">予定</span><span v-if="t.jobcode" class="font-medium" :class="color(t).textSub">#{{ t.jobcode }}　</span>{{ t.title }}
                                         </p>
                                         <p class="mt-0.5 text-xs leading-tight" :class="color(t).textSub">入稿 {{ shortDate(t.submission_date) }}：納品 {{ shortDate(t.delivery_date) }}</p>
                                     </div>
