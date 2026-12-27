@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Ondemand;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
+use App\Models\Ondemand\OndemandJobNote;
 use App\Models\Ondemand\OndemandJobOverride;
 use App\Services\Ondemand\JobCatalog;
+use App\Services\Ondemand\PastSearch;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -13,13 +16,31 @@ class JobController extends Controller
 {
     use AuthorizesOndemand;
 
-    public function __construct(private JobCatalog $catalog) {}
+    public function __construct(private JobCatalog $catalog, private PastSearch $search) {}
 
     public function index(Request $request)
     {
         $companyId = $this->ondemandCompanyId($request->user());
 
-        return Inertia::render('Ondemand/Clients/Index', ['clients' => $this->catalog->clients($companyId)]);
+        return Inertia::render('Ondemand/Past/Index', $this->search->build($companyId, CarbonImmutable::today()));
+    }
+
+    /** 案件の引き継ぎメモを保存する。空にすると消す */
+    public function note(Request $request, string $client, string $job)
+    {
+        $input = $request->validate(['note' => ['nullable', 'string', 'max:2000']]);
+        [$companyId, $data] = $this->load($request, $client);
+        $this->jobOrders($data, $job);
+
+        $key = ['company_id' => $companyId, 'client_hash' => $client, 'job_hash' => $job];
+        $note = trim((string) ($input['note'] ?? ''));
+        if ($note === '') {
+            OndemandJobNote::where($key)->delete();
+        } else {
+            OndemandJobNote::updateOrCreate($key, ['note' => $note, 'updated_by' => $request->user()->id]);
+        }
+
+        return response()->json(['memo' => $this->search->notes($companyId)[$client.'|'.$job] ?? null]);
     }
 
     public function client(Request $request, string $client)
@@ -42,6 +63,7 @@ class JobController extends Controller
 
         return Inertia::render('Ondemand/Jobs/Show', [
             'client' => ['id' => $client, 'name' => $data['name']],
+            'memo' => $this->search->notes($companyId)[$client.'|'.$job] ?? null,
             'job' => collect($this->catalog->jobs($orders))->first(),
             'orders' => array_reverse($orders),
             'base' => $base,
@@ -61,6 +83,7 @@ class JobController extends Controller
         abort_if($input['source'] === $job, 422);
 
         $this->assign($request, $companyId, $client, $this->jobOrders($data, $input['source']), $job);
+        $this->moveNote($companyId, $client, $input['source'], $job);
 
         return to_route('ondemand.jobs.show', [$client, $job])->with('success', '案件をまとめました。');
     }
@@ -96,6 +119,23 @@ class JobController extends Controller
             ->delete();
 
         return to_route('ondemand.clients.show', $client)->with('success', '自動のまとめ方に戻しました。');
+    }
+
+    /** まとめた案件のメモは、まとめ先に移す(両方あれば、つなげる) */
+    private function moveNote(int $companyId, string $client, string $from, string $to): void
+    {
+        $query = OndemandJobNote::where('company_id', $companyId)->where('client_hash', $client);
+        $source = (clone $query)->where('job_hash', $from)->first();
+        if (! $source) {
+            return;
+        }
+        $target = (clone $query)->where('job_hash', $to)->first();
+        if ($target) {
+            $target->update(['note' => mb_substr($target->note."\n".$source->note, 0, 2000)]);
+            $source->delete();
+        } else {
+            $source->update(['job_hash' => $to]);
+        }
     }
 
     private function load(Request $request, string $client): array

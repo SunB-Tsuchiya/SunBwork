@@ -256,6 +256,7 @@ class SheetController extends Controller
             'date' => $first->plate_date?->format('Y-m-d') ?? '',
             'client' => (string) $first->client_name,
             'title' => (string) $first->product_name,
+            'memo' => app(\App\Services\Ondemand\PastSearch::class)->noteForLine($companyId, $first),
             'lines' => $lines->map(fn (OndemandHistoryLine $l) => [
                 'category' => (string) $l->category,
                 'name' => (string) $l->item_name,

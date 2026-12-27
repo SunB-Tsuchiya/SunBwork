@@ -36,7 +36,7 @@ const entries = computed(() => (activeTop.value === 'schedule' ? [
     { key: 'estimate_list', label: '見積もり一覧', href: route('ondemand.estimates.index') },
     { key: 'sheet', label: '見積もり作成', href: route('ondemand.sheet'), newTab: true },
     { key: 'settlements', label: '精算一覧', href: route('ondemand.settlements.index') },
-    { key: 'past', label: '過去の案件（参考資料）', href: route('ondemand.clients.index') },
+    { key: 'past', label: '過去の案件', href: route('ondemand.clients.index') },
 ]));
 const children = computed(() => entries.value.filter((entry) => canManage.value || !MANAGE_ONLY.includes(entry.key)));
 

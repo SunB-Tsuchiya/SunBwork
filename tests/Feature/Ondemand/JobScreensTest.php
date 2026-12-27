@@ -43,10 +43,38 @@ class JobScreensTest extends TestCase
     public function test_オンデマンド部署と管理者だけが見られる(): void
     {
         $this->actingAs($this->user('user', 'ondemand'))->get(route('ondemand.clients.index'))->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('Ondemand/Clients/Index', false)->has('clients', 1));
+            ->assertInertia(fn (Assert $page) => $page->component('Ondemand/Past/Index', false)->has('clients', 1)->has('jobs', 2));
         $this->actingAs($this->user('admin', null))->get(route('ondemand.sheet'))->assertOk();
         $this->actingAs($this->user('user', 'prepress'))->get(route('ondemand.sheet'))->assertForbidden();
         $this->actingAs($this->user('leader', null))->get(route('ondemand.sheet'))->assertForbidden();
+    }
+
+    public function test_引き継ぎメモは残り_下書きにも出る(): void
+    {
+        [$client, $job] = $this->ids('架空テスト 春季');
+        $user = $this->user('user', 'ondemand');
+        $first = OndemandHistoryLine::orderBy('id')->value('id');
+
+        $this->actingAs($user)->putJson(route('ondemand.jobs.note', [$client, $job]), ['note' => '架空のメモ'])
+            ->assertOk()->assertJsonPath('memo.note', '架空のメモ');
+        $this->actingAs($user)->getJson(route('ondemand.api.past', $first))->assertOk()->assertJsonPath('memo', '架空のメモ');
+        $this->actingAs($this->user('user', 'prepress'))->putJson(route('ondemand.jobs.note', [$client, $job]), ['note' => 'x'])->assertForbidden();
+        $this->actingAs($user)->putJson(route('ondemand.jobs.note', [$client, $job]), ['note' => ''])->assertOk()->assertJsonPath('memo', null);
+    }
+
+    public function test_そろそろ来る案件は_去年の同じころにあって今回まだないもの(): void
+    {
+        $order = fn (string $date) => [1, $date, 100.0, ''];
+        $jobs = [
+            ['orders' => [$order('2026-01-20')]],                        // 去年の今ごろ → 出る
+            ['orders' => [$order('2026-12-10'), $order('2026-01-15')]],  // もう来た → 出ない
+            ['orders' => [$order('2025-02-01')]],                        // おととし → 出る
+            ['orders' => [$order('2026-07-01')]],                        // 時期が違う → 出ない
+        ];
+        $found = app(\App\Services\Ondemand\PastSearch::class)->upcoming($jobs, \Carbon\CarbonImmutable::parse('2026-12-27'));
+
+        $this->assertSame([0, 2], array_column($found, 'job'));
+        $this->assertSame([1, 2], array_column($found, 'years'));
     }
 
     public function test_季節違いは同じ案件になり_直近の単価が付く(): void

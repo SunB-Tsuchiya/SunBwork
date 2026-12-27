@@ -453,7 +453,7 @@ function draftRows(past) {
   for (const [key, list] of Object.entries(out)) for (const r of list) if (specLabel(key, r.name)) { r.spec = r.note; r.note = ""; }
   return out;
 }
-const draftNotice = past => `${past.date}の「${past.title}」を下書きにしました。内容と台数を確認してください。`;
+const draftNotice = past => `${past.date}の「${past.title}」を下書きにしました。内容と台数を確認してください。` + (past.memo ? `【引き継ぎメモ】${past.memo} ` : "");
 function useDraft(past) {
   const next = Object.assign(newModel(), draftRows(past));
   if (past.lines.length) delete next[BLANK];

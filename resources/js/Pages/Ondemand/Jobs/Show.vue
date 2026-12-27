@@ -11,6 +11,7 @@ const props = defineProps({
     base: { type: Object, required: true },
     lines: { type: Array, default: () => [] },
     otherJobs: { type: Array, default: () => [] },
+    memo: { type: Object, default: null },
 });
 
 const SOURCE = { job: '同じ案件', client: '同じ得意先', all: '全体' };
@@ -61,6 +62,10 @@ const reset = () => {
         <template #header><h2 class="text-xl font-semibold text-gray-800">{{ job.name }}</h2></template>
 
         <div class="space-y-6">
+            <div v-if="memo" class="rounded border-l-4 border-amber-400 bg-amber-50 p-4">
+                <div class="text-xs font-semibold text-amber-800">引き継ぎメモ（{{ memo.at }} {{ memo.by }}）</div>
+                <p class="mt-1 whitespace-pre-wrap text-sm text-gray-800">{{ memo.note }}</p>
+            </div>
             <div class="rounded bg-white p-6 shadow">
                 <Link :href="route('ondemand.clients.show', { client: client.id })" class="text-sm text-cyan-700 underline">← {{ client.name }} の案件</Link>
                 <div class="mt-4 flex flex-wrap gap-3">

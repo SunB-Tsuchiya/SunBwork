@@ -1951,5 +1951,6 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::post('clients/{client}/jobs/{job}/merge', 'merge')->name('jobs.merge');
         Route::post('clients/{client}/jobs/{job}/split', 'split')->name('jobs.split');
         Route::post('clients/{client}/jobs/{job}/reset', 'reset')->name('jobs.reset');
+        Route::put('clients/{client}/jobs/{job}/note', [\App\Http\Controllers\Ondemand\JobController::class, 'note'])->name('jobs.note');
         });
     });
