@@ -22,8 +22,8 @@ const saved = ref(new Map(props.users.map((u) => [u.id, u.enabled])));
 const shown = ref(props.enabled);
 const savedShown = ref(props.enabled);
 const selectedDept = ref(null);
-const adminOnly = ref(false);
-const hasAdmin = computed(() => local.value.some((u) => u.is_admin));
+const fullOnly = ref(false);
+const hasFull = computed(() => local.value.some((u) => u.full_role));
 const selectedEmployment = ref(null);
 const saving = ref(false);
 const justSaved = ref(false);
@@ -41,7 +41,7 @@ const visibleUsers = computed(() => {
     return local.value.filter((u) =>
         (selectedDept.value === null || u.department_id === selectedDept.value)
         && (!opt || opt.types.includes(u.employment_type))
-        && (!adminOnly.value || u.is_admin));
+        && (!fullOnly.value || u.full_role));
 });
 const enabledCount = computed(() => local.value.filter((u) => u.enabled).length);
 const changedCount = computed(() => local.value.filter((u) => saved.value.get(u.id) !== u.enabled).length);
@@ -83,8 +83,8 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
         <div class="rounded bg-white px-4 py-6 shadow sm:p-6">
             <slot name="note">
                 <p class="text-sm text-gray-500">
-                    「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
-                    OFF の間は、SuperAdmin と、下の表で ON にした人だけが使えます（Admin は登録や変更もできます。ほかの人は見るだけです）。オンデマンド部署には表示されません。変更したら、「保存する」を押してください。
+                    「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、Admin・Clerk なら<strong>すべての操作</strong>ができ、ほかの人は<strong>見るだけ</strong>です（スケジュールボードと見積・精算。金額も見えます）。<br>
+                    OFF の間は、SuperAdmin と、下の表で ON にした人だけが使えます（できることは同じです）。オンデマンド部署には表示されません。変更したら、「保存する」を押してください。
                 </p>
             </slot>
 
@@ -102,7 +102,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
             <div class="mt-2 flex flex-wrap gap-2">
                 <button type="button" :class="chip(selectedEmployment === null)" @click="selectedEmployment = null">すべての区分</button>
                 <button v-for="o in employmentOptions" :key="o.key" type="button" :class="chip(selectedEmployment === o.key)" @click="selectedEmployment = o.key">{{ o.label }}</button>
-                <button v-if="hasAdmin" type="button" :class="chip(adminOnly)" :aria-pressed="adminOnly" @click="adminOnly = !adminOnly">Adminだけ</button>
+                <button v-if="hasFull" type="button" :class="chip(fullOnly)" :aria-pressed="fullOnly" @click="fullOnly = !fullOnly">Admin・Clerkだけ</button>
             </div>
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
@@ -121,7 +121,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
                 </thead>
                 <tbody>
                     <tr v-for="u in visibleUsers" :key="u.id" class="border-b" :class="u.enabled ? '' : 'bg-gray-50'">
-                        <td class="py-1.5 pr-3" :class="u.enabled ? 'text-gray-800' : 'text-gray-500'">{{ u.name }}<span v-if="u.is_admin" class="ml-2 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">Admin</span></td>
+                        <td class="py-1.5 pr-3" :class="u.enabled ? 'text-gray-800' : 'text-gray-500'">{{ u.name }}<span v-if="u.full_role" class="ml-2 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">{{ u.full_role }}</span></td>
                         <td class="py-1.5 pr-3 text-xs text-gray-500">{{ u.department_name ?? '―' }}</td>
                         <td class="py-1.5 pr-3 text-xs text-gray-500">{{ u.position_title ?? '―' }}</td>
                         <td class="py-1.5 pr-3 text-xs text-gray-500">{{ EMPLOYMENT_LABELS[u.employment_type] ?? u.employment_type }}</td>

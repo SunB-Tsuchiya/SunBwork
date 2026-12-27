@@ -37,7 +37,7 @@ class AccessController extends Controller
             'position_title' => $u->positionTitle?->name,
             'employment_type' => $u->employment_type ?? 'regular',
             'enabled' => $viewers->has($u->id),
-            'is_admin' => $u->isAdmin(),
+            'full_role' => Access::isFull($u) ? ($u->isAdmin() ? 'Admin' : 'Clerk') : null,
         ]);
 
         return inertia('SuperAdmin/OndemandAccess/Index', [

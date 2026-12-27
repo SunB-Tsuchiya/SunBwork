@@ -80,6 +80,29 @@ class ScheduleBoardTest extends TestCase
             ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 2));
     }
 
+    public function test_表で選んだClerkは_すべての操作ができる(): void
+    {
+        $company = $this->company('TEST_SB_CLERK');
+        $clerk = $this->user($company, 'other');
+        $clerk->forceFill(['user_role' => 'clerk'])->save();
+        $level = fn () => \App\Services\Ondemand\Access::level($clerk->fresh());
+
+        // 表で選んでいない Clerk は使えない
+        $this->assertNull($level());
+
+        // 表で ON にすると、表示 ON でも OFF でもすべての操作ができる
+        \App\Models\Ondemand\OndemandViewer::create(['company_id' => $company->id, 'user_id' => $clerk->id]);
+        $this->assertSame('manage', $level());
+        $this->actingAs($clerk)->get(route('ondemand.tickets.index'))->assertOk();
+        \App\Models\Ondemand\OndemandAccessSetting::where('company_id', $company->id)->update(['enabled' => false]);
+        $this->assertSame('manage', $level());
+
+        $super = $this->user($company, 'other');
+        $super->forceFill(['user_role' => 'superadmin'])->save();
+        $this->actingAs($super)->withSession(['superadmin_context.company_id' => $company->id])->get(route('superadmin.ondemand_access.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 1)->where('users.0.full_role', 'Clerk'));
+    }
+
     public function test_オンデマンド以外の人は見るだけで_見積の番号も渡らない(): void
     {
         $company = $this->company('TEST_SB2');
