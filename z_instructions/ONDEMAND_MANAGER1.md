@@ -69,3 +69,10 @@
 - オンデ以外のサン・ブレーンの人は、全部の伝票を閲覧のみ。ヘッダーの「スケジュールボード」から開く。見積・精算・伝票一覧・営業担当管理は不可
 - 削除はオンデの権限がある人なら誰でもできる(製版は役割で限定)。詳細画面の削除は記録も消える。納品済みの削除モードは記録が残る
 - 本番へ出すとき: migrate(--force)、npm run build、ChangelogSeeder
+
+## 2026-12-27 本番反映（試作）
+
+- さくらは feature/ondemand の 63c3e7475 を取り込み済み（サーバーの main を fast-forward）。migrate 6件、見積用 DB に5テーブル。
+- 表示は OFF（SuperAdmin のみ）。Changelog は本番未登録。過去明細の本番取り込みは未実施（別途確認）。
+- **次の作業ブランチは feature/ondemand（サーバーと同じ系統）から作る。** GitHub の main はサーバーより古い別系統なので、そこから作ると `git pull --ff-only` できない。main への push はしない。
+- scripts/deploy-assets.sh の表示と終了コードを修正（送信件数を数える・送信失敗で止まる）。

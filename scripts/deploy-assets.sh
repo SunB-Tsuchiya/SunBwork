@@ -68,8 +68,15 @@ PY
 # ---- 送信（追加のみ。先に assets、最後に manifest.json）----
 OPTS=(-a --itemize-changes --chmod=D755,F644)
 [ "$DRY" = 1 ] && OPTS+=(--dry-run)
-echo "[1/2] assets を送信${DRY:+（dry-run）}"
-rsync "${OPTS[@]}" --exclude=manifest.json "$OUT/" "$HOST:${REMOTE_REPO}/public/build/" | grep -c '^>f' | sed 's/^/  新規・更新: /' || true
-echo "[2/2] manifest.json を送信${DRY:+（dry-run）}"
-rsync "${OPTS[@]}" "$OUT/manifest.json" "$HOST:${REMOTE_REPO}/public/build/manifest.json" | grep '^>f' || echo "  （manifest.json に変更なし）"
-[ "$DRY" = 1 ] && echo "dry-run のため、さくらには何も書き込んでいません。"
+LABEL=""
+if [ "$DRY" = 1 ]; then LABEL="（dry-run）"; fi
+
+# rsync の出力は一度受け取る。パイプでつなぐと、送信の失敗が隠れて次へ進んでしまうため。
+# 送ったファイルは「<f」（手元同士のコピーなら「>f」）で始まる行
+echo "[1/2] assets を送信${LABEL}"
+SENT=$(rsync "${OPTS[@]}" --exclude=manifest.json "$OUT/" "$HOST:${REMOTE_REPO}/public/build/")
+echo "  新規・更新: $(grep -c '^[<>]f' <<<"$SENT" || true)"
+echo "[2/2] manifest.json を送信${LABEL}"
+SENT=$(rsync "${OPTS[@]}" "$OUT/manifest.json" "$HOST:${REMOTE_REPO}/public/build/manifest.json")
+grep '^[<>]f' <<<"$SENT" || echo "  （manifest.json に変更なし）"
+if [ "$DRY" = 1 ]; then echo "dry-run のため、さくらには何も書き込んでいません。"; fi
