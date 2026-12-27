@@ -370,13 +370,33 @@ class LocalTesseractService extends OcrSpaceService
     }
 
     /**
+     * 画像の全ページを読む(ラベルの品目PDF用)。親クラスは外部の ocr.space に送るので、ここで置き換える。
+     * 読めなかったときも外部には送らず、空を返す。
+     */
+    public function recognizeFullPage(string $imagePath): string
+    {
+        if (! file_exists($imagePath)) {
+            Log::error('LocalTesseractService::recognizeFullPage: file not found');
+
+            return '';
+        }
+        // 日本語は jpn・ブロック読み(psm 6)。空白を保つ指定がないと、1文字ごとに空白が入って解析できない
+        $text = $this->runTesseract(
+            (string) config('services.tesseract.binary'), $imagePath, 6, 'jpn', ['preserve_interword_spaces=1']
+        ) ?? '';
+        Log::info('LocalTesseractService::recognizeFullPage: done', ['chars' => mb_strlen($text)]);
+
+        return $text;
+    }
+
+    /**
      * tesseract バイナリを実行してテキストを返す。
      * 失敗時は null を返す。
      *
      * @param  int     $psm   ページセグメンテーションモード（7=1行, 6=ブロック）
      * @param  string  $lang  言語指定（'jpn' / 'jpn+eng' / 'eng'）
      */
-    private function runTesseract(string $binary, string $imagePath, int $psm = 6, string $lang = 'jpn+eng'): ?string
+    private function runTesseract(string $binary, string $imagePath, int $psm = 6, string $lang = 'jpn+eng', array $options = []): ?string
     {
         $libPath  = config('services.tesseract.lib_path', '');
         $tessdata = config('services.tesseract.tessdata_prefix', '');
@@ -392,6 +412,9 @@ class LocalTesseractService extends OcrSpaceService
             escapeshellarg($lang),
             $psm
         );
+        foreach ($options as $option) {
+            $cmd = str_replace(' 2>/dev/null', ' -c '.escapeshellarg($option).' 2>/dev/null', $cmd);
+        }
 
         $descriptors = [
             0 => ['pipe', 'r'],

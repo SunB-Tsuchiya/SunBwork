@@ -469,3 +469,11 @@ step 4 で `ーー` 以降をすべて削除することで正しい品名が得
 **注意:**
 - `eng` 言語 + `psm=7` は純粋な数字列の認識に最適（`jpn` は数字の誤読が多い）
 - `REGION_CLIENT_CODE` がクライアント名エリアに重なると名前の一部が取れてしまうため、x2 を広げすぎないこと（目安: x2 ≤ 0.600）
+
+---
+
+## ラベルの品目PDFもサーバー内で読む（2026-12-27）
+
+- `recognizeFullPage()` が親クラスのままで、`OCR_DRIVER=local` でも ocr.space にページ全体を送っていた。`LocalTesseractService` で置き換えた。
+- 設定: `-l jpn --psm 6 -c preserve_interword_spaces=1`（架空のラベル画像で、本番の tesseract が原文どおりに読めることを確認）。
+- **`OcrSpaceService` に外部へ送るメソッドを足すときは、`LocalTesseractService` にも必ず実装する。**
