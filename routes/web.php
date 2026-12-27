@@ -1892,7 +1892,11 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             });
         });
 
-        // スケジュールボード(見るのはサン・ブレーンの全員、操作はオンデマンドの人だけ)
+        // 表示の設定(SuperAdmin だけ)
+        Route::get('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'index'])->name('access.index');
+        Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
+
+        // スケジュールボード
         Route::controller(\App\Http\Controllers\Ondemand\BoardController::class)->group(function () {
             Route::get('board', 'index')->name('board');
             Route::patch('board/colors/{colorKey}', 'updateColorAssignment')->name('board.color.update');

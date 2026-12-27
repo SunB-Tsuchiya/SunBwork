@@ -939,9 +939,11 @@ class MyNSystemTest extends TestCase
 ## オンデマンド（サン・ブレーン）
 
 - 部署の判定は `Department::isOndemand()` / `ondemand()` スコープ（`module = ondemand` か部署名「オンデマンド」）。
-- 使える人: SuperAdmin / サン・ブレーンの Admin / オンデマンド部署（`AuthorizesOndemand`）。
+- 使える人は `App\Services\Ondemand\Access::level()` で判定（`manage` / `view` / null）。SuperAdmin は常に manage。
+  会社ごとの「表示する」が OFF（行がない場合も）なら SuperAdmin 以外は null。ON なら Admin / オンデマンド部署が manage、SuperAdmin が選んだ人が view。
+  設定画面は `/ondemand/access`（SuperAdmin だけ）。画面側は共有値 `auth.user.ondemandAccess` を見る。
 - 見積・精算の候補（得意先・分類・項目）は、取り込んだ過去の明細だけから作る。SunBwork のクライアント台帳は混ぜない。
 - 精算は元の見積を変えずに別に持つ。確定した見積は「見積もり一覧」に出さない。
-- スケジュールボード（`/ondemand/board`）はサン・ブレーンの全員が閲覧できる。操作は使える人だけ。閲覧のみの人には見積の番号を渡さない。
+- view の人はスケジュールボードと見積・精算を見るだけ（金額も見える）。過去の案件・伝票一覧・営業担当管理は不可。
 - 伝票は `ondemand_tickets`（製版の伝票とは別）。営業担当の一覧 `prepress_sales_reps` は製版と共用。
 

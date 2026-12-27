@@ -16,6 +16,7 @@ use Tests\TestCase;
 class JobScreensTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\Ondemand\Concerns\EnablesOndemand;
 
     protected function connectionsToTransact()
     {

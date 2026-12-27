@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AppLayout from '@/layouts/AppLayout.vue';
 
@@ -56,6 +56,7 @@ const data = ref(props.settlement ? JSON.parse(JSON.stringify(props.settlement))
 const dirty = ref(!props.settlement);
 const message = ref('');
 const busy = ref(false);
+const canManage = computed(() => usePage().props.auth?.user?.ondemandAccess === 'manage');
 
 function touch() {
     dirty.value = true;
@@ -175,14 +176,14 @@ const print = () => window.print();
 
 // 印刷は入力用の一覧だけ。この画面にいる間だけ有効にする
 let style, stopVisit;
-const warnUnload = (e) => { if (dirty.value && data.value.rows.some((r) => changeOf(r))) e.preventDefault(); };
+const warnUnload = (e) => { if (canManage.value && dirty.value && data.value.rows.some((r) => changeOf(r))) e.preventDefault(); };
 onMounted(() => {
     style = document.createElement('style');
     style.textContent = '@media print { @page { size: A4 landscape; margin: 8mm; } body * { visibility: hidden; } '
         + '#od-input, #od-input * { visibility: visible; } #od-input { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none; } }';
     document.head.append(style);
     addEventListener('beforeunload', warnUnload);
-    stopVisit = router.on('before', () => !dirty.value || !data.value.rows.some((r) => changeOf(r)) || confirm('保存していない変更があります。移動しますか?'));
+    stopVisit = router.on('before', () => !canManage.value || !dirty.value || !data.value.rows.some((r) => changeOf(r)) || confirm('保存していない変更があります。移動しますか?'));
 });
 onUnmounted(() => {
     style?.remove();
@@ -198,14 +199,14 @@ onUnmounted(() => {
         <div class="space-y-4">
             <div class="flex flex-wrap items-center gap-3">
                 <Link :href="route('ondemand.settlements.index')" class="text-sm text-cyan-700 underline">← 一覧に戻る</Link>
-                <button type="button" :disabled="busy" class="rounded-md border border-cyan-700 px-4 py-2 text-sm font-semibold text-cyan-700" @click="save(false)">下書き保存</button>
-                <button type="button" :disabled="busy || !!blocked || data.done" :title="blocked" class="rounded-md bg-cyan-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" @click="save(true)">精算を確定</button>
-                <span class="text-sm text-gray-600">状態: {{ data.done ? '確定済み' : dirty ? '未保存' : '下書き' }}</span>
-                <span v-if="blocked" class="text-sm text-amber-700">{{ blocked }}</span>
+                <button v-if="canManage" type="button" :disabled="busy" class="rounded-md border border-cyan-700 px-4 py-2 text-sm font-semibold text-cyan-700" @click="save(false)">下書き保存</button>
+                <button v-if="canManage" type="button" :disabled="busy || !!blocked || data.done" :title="blocked" class="rounded-md bg-cyan-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40" @click="save(true)">精算を確定</button>
+                <span class="text-sm text-gray-600">状態: {{ data.done ? '確定済み' : !canManage ? (settlement ? '下書き' : '未着手') : dirty ? '未保存' : '下書き' }}{{ canManage ? '' : '（閲覧のみ）' }}</span>
+                <span v-if="canManage && blocked" class="text-sm text-amber-700">{{ blocked }}</span>
                 <span class="text-sm font-semibold text-cyan-800">{{ message }}</span>
             </div>
 
-            <div class="rounded bg-white p-4 shadow">
+            <fieldset :disabled="!canManage" class="min-w-0 rounded bg-white p-4 shadow">
                 <p class="mb-3 text-sm text-gray-600">元の見積は変わりません。</p>
                 <div class="mb-3 flex flex-wrap items-center gap-4 text-sm">
                     <label>受注No <input :value="data.order_number" type="text" class="rounded-md border-gray-300 text-sm" @change="data.order_number = $event.target.value; touch()" /></label>
@@ -283,7 +284,7 @@ onUnmounted(() => {
                         <tr><th>税込</th><td>{{ comma(actualTotal + tax) }}</td></tr>
                     </tbody>
                 </table>
-            </div>
+            </fieldset>
 
             <div id="od-input" class="rounded bg-white p-4 shadow">
                 <div class="mb-2 flex flex-wrap items-center gap-3">

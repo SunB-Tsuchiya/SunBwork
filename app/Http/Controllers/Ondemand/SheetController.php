@@ -11,6 +11,7 @@ use App\Models\Ondemand\OndemandSheet;
 use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
 use App\Services\Ondemand\SeriesKey;
+use App\Services\Ondemand\Access;
 use Illuminate\Http\Request;
 
 /**
@@ -39,7 +40,7 @@ class SheetController extends Controller
     public function dashboard(Request $request)
     {
         $user = $request->user();
-        $companyId = $this->ondemandCompanyId($user);
+        $companyId = $this->ondemandViewCompanyId($user);
 
         return inertia('Ondemand/Dashboard', [
             'user' => $user->load('department'),
@@ -52,18 +53,34 @@ class SheetController extends Controller
 
     public function sheet(Request $request)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR;
         $head = '<meta name="csrf-token" content="'.e(csrf_token()).'">'
             .'<script>window.OD = '.json_encode($this->options($companyId) + ['person' => $request->user()->name], $flags).';</script>';
         $html = str_replace('</head>', $head.'</head>', file_get_contents(resource_path('ondemand/sheet.html')));
+        if (Access::level($request->user()) !== Access::MANAGE) {
+            $html = $this->readonly($html);
+        }
 
         return response($html)->header('Content-Type', 'text/html; charset=utf-8')->header('Cache-Control', 'no-store');
     }
 
+    /** 閲覧だけの人の見積シート: 会話と変更の操作を出さず、用紙は触れないようにする */
+    private function readonly(string $html): string
+    {
+        $style = '<style>#reset,#similarBtn,#saveBtn,#refresh,.bar a[href="clients"],.chat{display:none !important}</style>';
+        $note = '<script>document.getElementById("paper").inert = true; document.getElementById("status").textContent = "閲覧のみ";</script>';
+
+        return str_replace(
+            ['</head>', '<script src="chat.js"></script>', '</body>'],
+            [$style.'</head>', '', $note.'</body>'],
+            $html
+        );
+    }
+
     public function script(Request $request, string $script)
     {
-        $this->ondemandCompanyId($request->user());
+        $this->ondemandViewCompanyId($request->user());
 
         return response(file_get_contents(resource_path('ondemand/'.basename($script))))
             ->header('Content-Type', 'text/javascript; charset=utf-8')->header('Cache-Control', 'no-store');
@@ -115,7 +132,7 @@ class SheetController extends Controller
      */
     public function suggest(Request $request)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $names = $this->clientNames($companyId, (string) $request->query('client', ''));
         $title = mb_substr((string) $request->query('title', ''), 0, 200);
 
@@ -173,7 +190,7 @@ class SheetController extends Controller
 
     private function priceInput(Request $request, array $rules): array
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $input = $request->validate($rules + ['as_of' => ['nullable', 'date_format:Y-m-d'], 'client' => ['nullable', 'string', 'max:255']]);
 
         return [$companyId, $input, $this->clientNames($companyId, (string) ($input['client'] ?? ''))];
@@ -196,7 +213,7 @@ class SheetController extends Controller
 
     public function similar(Request $request)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $text = fn (string $key): string => trim(mb_substr((string) $request->query($key, ''), 0, 100));
         $names = $this->clientNames($companyId, $text('client'));
         $words = preg_split('/[\s　]+/u', $text('q'), -1, PREG_SPLIT_NO_EMPTY);
@@ -228,7 +245,7 @@ class SheetController extends Controller
 
     public function past(Request $request, int $id)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $first = OndemandHistoryLine::query()->active($companyId)->findOrFail($id);
         $lines = $this->catalog->lines($companyId, [
             'source_year' => $first->source_year,
@@ -258,7 +275,7 @@ class SheetController extends Controller
 
     public function savedList(Request $request)
     {
-        $settled = OndemandSettlement::where('company_id', $this->ondemandCompanyId($request->user()))->pluck('confirmed', 'sheet_id');
+        $settled = OndemandSettlement::where('company_id', $this->ondemandViewCompanyId($request->user()))->pluck('confirmed', 'sheet_id');
 
         return response()->json($this->saved($request)->orderByDesc('updated_at')->limit(1000)->get()
             ->map(function (OndemandSheet $row) use ($settled) {
@@ -308,6 +325,7 @@ class SheetController extends Controller
 
     public function delete(Request $request)
     {
+        $this->ondemandCompanyId($request->user());
         $body = json_decode($request->getContent(), true);
         $sheet = $this->saved($request)->where('code', (string) ($body['id'] ?? ''))->first();
         // 精算がある見積は、理由の記録が消えないように残す
@@ -321,6 +339,6 @@ class SheetController extends Controller
 
     private function saved(Request $request)
     {
-        return OndemandSheet::where('company_id', $this->ondemandCompanyId($request->user()));
+        return OndemandSheet::where('company_id', $this->ondemandViewCompanyId($request->user()));
     }
 }

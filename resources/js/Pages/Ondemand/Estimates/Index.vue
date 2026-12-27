@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SuggestInput from '../SuggestInput.vue';
 import { searchKey } from '../search';
@@ -16,6 +16,7 @@ const COLUMNS = [
     { key: 'total', label: '見積の合計(税抜)', right: true },
 ];
 
+const canManage = computed(() => usePage().props.auth?.user?.ondemandAccess === 'manage');
 const word = ref('');
 const sort = ref({ key: 'saved_at', asc: false });
 
@@ -46,7 +47,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', reload));
 
         <div class="rounded bg-white p-6 shadow">
             <div class="mb-4 flex flex-wrap items-center gap-3">
-                <a :href="route('ondemand.sheet')" target="_blank" rel="noopener" class="rounded-md bg-cyan-700 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-800">＋ 見積もり作成</a>
+                <a v-if="canManage" :href="route('ondemand.sheet')" target="_blank" rel="noopener" class="rounded-md bg-cyan-700 px-4 py-2 text-sm font-medium text-white hover:bg-cyan-800">＋ 見積もり作成</a>
                 <SuggestInput v-model="word" :options="options" placeholder="得意先・案件で検索" class="w-full max-w-md" />
                 <span class="text-sm text-gray-600">{{ shown.length }} 件</span>
             </div>
@@ -76,7 +77,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', reload));
                             <td class="py-2 pr-4 text-right">{{ r.total_label }}</td>
                             <td class="whitespace-nowrap py-2">
                                 <a :href="route('ondemand.sheet', { open: r.id })" target="_blank" rel="noopener" class="mr-3 rounded-md bg-cyan-700 px-3 py-1.5 text-white hover:bg-cyan-800">見積を開く</a>
-                                <Link :href="route('ondemand.settlements.show', r.id)" class="text-cyan-700 underline">精算する</Link>
+                                <Link :href="route('ondemand.settlements.show', r.id)" class="text-cyan-700 underline">{{ canManage ? '精算する' : '精算を見る' }}</Link>
                             </td>
                         </tr>
                     </tbody>

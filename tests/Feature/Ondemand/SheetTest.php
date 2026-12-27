@@ -14,6 +14,7 @@ use Tests\TestCase;
 class SheetTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\Ondemand\Concerns\EnablesOndemand;
 
     protected function connectionsToTransact()
     {

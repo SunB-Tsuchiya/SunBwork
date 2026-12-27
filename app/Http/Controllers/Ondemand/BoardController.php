@@ -8,19 +8,20 @@ use App\Models\Department;
 use App\Models\Ondemand\OndemandColorAssignment;
 use App\Models\Ondemand\OndemandTicket;
 use App\Models\User;
+use App\Services\Ondemand\Access;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
-/** スケジュールボード。見るのはサン・ブレーンの全員、操作はオンデマンドの人だけ */
+/** スケジュールボード。閲覧の人は見るだけ */
 class BoardController extends Controller
 {
     use AuthorizesOndemand;
 
     public function index(Request $request)
     {
-        [$companyId, $canManage] = $this->access($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
+        $canManage = Access::level($request->user()) === Access::MANAGE;
 
         $tickets = OndemandTicket::with(['user:id,name', 'worker:id,name', 'salesRepEntry:id,name,company'])
             ->where('company_id', $companyId)
@@ -68,18 +69,6 @@ class BoardController extends Controller
         });
 
         return response()->json(['ok' => true]);
-    }
-
-    /** @return array{0:int,1:bool} 会社IDと、操作できるかどうか */
-    private function access($user): array
-    {
-        try {
-            return [$this->ondemandCompanyId($user), true];
-        } catch (HttpException $e) {
-            abort_unless($e->getStatusCode() === 403 && $user->company?->company_type === 'sunbrain', $e->getStatusCode());
-
-            return [(int) $user->company_id, false];
-        }
     }
 
     private function workers(int $companyId)

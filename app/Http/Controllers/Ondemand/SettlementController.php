@@ -30,7 +30,7 @@ class SettlementController extends Controller
 
     private function rows(Request $request)
     {
-        $companyId = $this->ondemandCompanyId($request->user());
+        $companyId = $this->ondemandViewCompanyId($request->user());
         $settlements = OndemandSettlement::where('company_id', $companyId)->get(['sheet_id', 'confirmed', 'order_number'])->keyBy('sheet_id');
 
         $rows = OndemandSheet::where('company_id', $companyId)->orderByDesc('updated_at')->limit(1000)->get()
@@ -72,6 +72,7 @@ class SettlementController extends Controller
 
     public function save(Request $request)
     {
+        $this->ondemandCompanyId($request->user());
         $raw = $request->getContent();
         $body = strlen($raw) <= 500_000 ? json_decode($raw) : null;
         if (! is_object($body) || ! is_object($body->data ?? null) || ! is_array($body->data->rows ?? null)) {
@@ -96,6 +97,6 @@ class SettlementController extends Controller
 
     private function sheet(Request $request, string $code): OndemandSheet
     {
-        return OndemandSheet::where('company_id', $this->ondemandCompanyId($request->user()))->where('code', $code)->firstOrFail();
+        return OndemandSheet::where('company_id', $this->ondemandViewCompanyId($request->user()))->where('code', $code)->firstOrFail();
     }
 }

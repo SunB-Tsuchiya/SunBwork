@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import SuggestInput from '../SuggestInput.vue';
 import { searchKey } from '../search';
@@ -21,6 +21,7 @@ const COLUMNS = [
     { key: 'status', label: '精算' },
 ];
 
+const canManage = computed(() => usePage().props.auth?.user?.ondemandAccess === 'manage');
 const status = ref('open');
 const word = ref('');
 const sort = ref({ key: 'estimate_date', asc: false });
@@ -82,7 +83,7 @@ function sortBy(key) {
                             <td class="py-2 pr-4 whitespace-nowrap">{{ r.status || '未着手' }}</td>
                             <td class="py-2 whitespace-nowrap">
                                 <Link :href="route('ondemand.settlements.show', r.id)" class="mr-3 rounded-md bg-cyan-700 px-3 py-1.5 text-white hover:bg-cyan-800">
-                                    {{ r.status === '確定' ? '内容を見る' : '精算する' }}
+                                    {{ r.status === '確定' || !canManage ? '内容を見る' : '精算する' }}
                                 </Link>
                                 <a :href="route('ondemand.sheet', { open: r.id })" target="_blank" rel="noopener" class="text-cyan-700 underline">見積を開く</a>
                             </td>

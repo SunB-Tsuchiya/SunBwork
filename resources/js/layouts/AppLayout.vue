@@ -61,12 +61,7 @@ const authUser = page.props.auth && page.props.auth.user ? page.props.auth.user 
 const isGeneral = computed(() => page.props.auth?.companyType === 'general');
 // 一般会社の Clerk エリアの種別（'soumu' 総務 | 'keiri' 経理）。Clerk は所属部署、Admin 以上は選択中の方（サーバー側セッション）
 const clerkKind = computed(() => page.props.auth?.clerkKind ?? 'soumu');
-const canShowOndemandNav = computed(() => {
-    if (authUser?.isSuperAdmin) return true;
-
-    return page.props.auth?.companyType === 'sunbrain'
-        && (authUser?.isAdmin || authUser?.isOndemandDepartment);
-});
+const canShowOndemandNav = computed(() => !!authUser?.ondemandAccess);
 const canShowPrepressNav = computed(() => {
     if (authUser?.isSuperAdmin) return true;
 
@@ -262,7 +257,6 @@ function roleNavClass(role) {
         user:              'bg-blue-500 text-white font-semibold',
         prepress:          'bg-green-700 text-white font-semibold',
         ondemand:          'bg-cyan-700 text-white font-semibold',
-        schedule_board:    'bg-cyan-700 text-white font-semibold',
         soumu:             'bg-purple-600 text-white font-semibold',
         keiri:             'bg-teal-600 text-white font-semibold',
         sales:             'bg-indigo-600 text-white font-semibold',
@@ -277,7 +271,6 @@ function roleNavClass(role) {
         user:              'text-blue-600 hover:text-blue-800',
         prepress:          'text-green-700 hover:text-green-900',
         ondemand:          'text-cyan-700 hover:text-cyan-900',
-        schedule_board:    'text-cyan-700 hover:text-cyan-900',
         soumu:             'text-purple-600 hover:text-purple-800',
         keiri:             'text-teal-600 hover:text-teal-800',
         sales:             'text-indigo-600 hover:text-indigo-800',
@@ -333,8 +326,6 @@ const currentRouteContext = computed(() => {
         // サンエー印刷の営業（ダッシュボード・カレンダー。売上レポートは独立レイアウト）
         if (r.startsWith('suna.sales.')) return 'sales';
         if (r.startsWith('prepress.')) return 'prepress';
-        // オンデマンド以外の人がボードを見るときは、ふだんのメニューを出したままにする
-        if (r === 'ondemand.board' && !canShowOndemandNav.value) return 'schedule_board';
         if (r.startsWith('ondemand.')) return 'ondemand';
         if (r.startsWith('diary_manager.')) return page.props.auth?.user?.user_role || 'user';
         // user.project_jobs.* / user.jobbox.* は user エリア
@@ -362,7 +353,6 @@ const ROLE_DASHBOARD_ROUTE = {
     user:             'user.dashboard',
     prepress:         'prepress.dashboard',
     ondemand:         'ondemand.dashboard',
-    schedule_board:   'ondemand.board',
 };
 
 // プレフィックスなしの /dashboard はロール判定用の中継ルートで、
@@ -884,9 +874,6 @@ function navigateToRole(role) {
 
                         <!-- Leader用レスポンシブナビゲーション -->
                         <template v-else-if="$page.props.auth.user.user_role === 'leader'">
-                            <ResponsiveNavLink v-if="!canShowOndemandNav" :href="route('ondemand.board')" :active="route().current('ondemand.board')">
-                                <span class="text-cyan-700">スケジュールボード</span>
-                            </ResponsiveNavLink>
                             <ResponsiveNavLink :href="route('leader.dashboard')" :active="route().current('leader.dashboard')">
                                 <span class="text-orange-600">Leader Dashboard</span>
                             </ResponsiveNavLink>
@@ -900,9 +887,6 @@ function navigateToRole(role) {
 
                         <!-- Coordinator用レスポンシブナビゲーション -->
                         <template v-else-if="$page.props.auth.user.user_role === 'coordinator'">
-                            <ResponsiveNavLink v-if="!canShowOndemandNav" :href="route('ondemand.board')" :active="route().current('ondemand.board')">
-                                <span class="text-cyan-700">スケジュールボード</span>
-                            </ResponsiveNavLink>
                             <ResponsiveNavLink :href="route('coordinator.dashboard')" :active="route().current('coordinator.dashboard')">
                                 <span class="text-green-600">Coordinator Dashboard</span>
                             </ResponsiveNavLink>
@@ -923,9 +907,6 @@ function navigateToRole(role) {
 
                         <!-- 一般ユーザー用レスポンシブナビゲーション -->
                         <template v-else>
-                            <ResponsiveNavLink v-if="!canShowOndemandNav" :href="route('ondemand.board')" :active="route().current('ondemand.board')">
-                                <span class="text-cyan-700">スケジュールボード</span>
-                            </ResponsiveNavLink>
                             <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')"> Dashboard </ResponsiveNavLink>
                             <ResponsiveNavLink
                                 v-if="canShowPrepressNav"

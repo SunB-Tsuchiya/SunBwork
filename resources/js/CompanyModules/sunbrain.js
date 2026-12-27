@@ -34,23 +34,8 @@ export default {
       routePrefix: 'ondemand.',
       activeColor: 'bg-cyan-700 text-white font-semibold',
       textColor: 'text-cyan-700 hover:text-cyan-900',
-      // オンデマンド部署のユーザー、または SuperAdmin / Admin
-      visibilityCheck: (auth) =>
-        ['superadmin', 'admin'].includes(auth.user.user_role) ||
-        auth.user.isOndemandDepartment,
-    },
-    {
-      role: 'schedule_board',
-      label: 'スケジュールボード',
-      group: 'afterUser',
-      routeName: 'ondemand.board',
-      routePrefix: 'ondemand.board',
-      activeColor: 'bg-cyan-700 text-white font-semibold',
-      textColor: 'text-cyan-700 hover:text-cyan-900',
-      // オンデマンドのメニューがない人向け(閲覧のみ)
-      visibilityCheck: (auth) =>
-        !['superadmin', 'admin'].includes(auth.user.user_role) &&
-        !auth.user.isOndemandDepartment,
+      // 表示の設定による(SuperAdmin の「オンデマンドの表示の設定」)
+      visibilityCheck: (auth) => !!auth.user.ondemandAccess,
     },
   ],
 }

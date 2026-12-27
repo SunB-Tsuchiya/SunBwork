@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services\Ondemand;
+
+use App\Models\Department;
+use App\Models\Ondemand\OndemandAccessSetting;
+use App\Models\Ondemand\OndemandViewer;
+
+/**
+ * オンデマンドを誰が使えるか。
+ * manage = 登録や変更ができる / view = 見るだけ / null = 表示しない
+ */
+class Access
+{
+    public const MANAGE = 'manage';
+    public const VIEW = 'view';
+
+    public static function level($user): ?string
+    {
+        if (! $user) {
+            return null;
+        }
+        // SuperAdmin は、非表示にしていても使える
+        if ($user->isSuperAdmin()) {
+            return self::MANAGE;
+        }
+        if ($user->company?->company_type !== 'sunbrain'
+            || ! OndemandAccessSetting::where('company_id', $user->company_id)->where('enabled', true)->exists()) {
+            return null;
+        }
+        if (self::belongs($user)) {
+            return self::MANAGE;
+        }
+
+        return OndemandViewer::where('company_id', $user->company_id)->where('user_id', $user->id)->exists() ? self::VIEW : null;
+    }
+
+    /** 所属や役割で使える人(会社の Admin / オンデマンド部署) */
+    public static function belongs($user): bool
+    {
+        if ($user->isAdmin()) {
+            return true;
+        }
+        $department = Department::find($user->department_id);
+
+        return $department && $department->isOndemand() && (int) $department->company_id === (int) $user->company_id;
+    }
+}

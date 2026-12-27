@@ -16,6 +16,7 @@ use Tests\TestCase;
 class ScheduleBoardTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Feature\Ondemand\Concerns\EnablesOndemand;
 
     protected function connectionsToTransact()
     {
@@ -59,6 +60,7 @@ class ScheduleBoardTest extends TestCase
     {
         $company = $this->company('TEST_SB2');
         $viewer = $this->user($company, 'other');
+        \App\Models\Ondemand\OndemandViewer::create(['company_id' => $company->id, 'user_id' => $viewer->id]);
         $ticket = OndemandTicket::create(['company_id' => $company->id, 'title' => '架空案件', 'sheet_code' => '20261226-000000-abcd', 'status' => 'working']);
 
         $this->actingAs($viewer)->get(route('ondemand.board'))->assertOk()
@@ -73,7 +75,6 @@ class ScheduleBoardTest extends TestCase
         $this->actingAs($viewer)->patchJson(route('ondemand.board.color.update', 'indigo'), ['user_id' => null])->assertForbidden();
         $this->actingAs($viewer)->get(route('ondemand.sales_reps.index'))->assertForbidden();
         $this->actingAs($viewer)->post(route('ondemand.sales_reps.store'), ['name' => '架空営業'])->assertForbidden();
-        $this->actingAs($viewer)->get(route('ondemand.settlements.index'))->assertForbidden();
         $this->assertSame('working', $ticket->fresh()->status);
 
         // 別の会社の伝票は見えず、操作もできない
@@ -119,6 +120,48 @@ class ScheduleBoardTest extends TestCase
                 ->has('workers', 1)->where('auth.user.isOndemandDepartment', true));
         $this->actingAs($member)->get(route('ondemand.dashboard'))->assertOk()
             ->assertInertia(fn ($p) => $p->component('Ondemand/Dashboard', false)->where('boardDepartmentId', $member->department_id));
+    }
+
+    public function test_非表示なら使えず_選んだ人は見積と精算を見るだけ_設定はSuperAdminだけ(): void
+    {
+        $company = $this->company('TEST_SB7');
+        $member = $this->user($company, 'ondemand');
+        $viewer = $this->user($company, 'other');
+        $admin = $this->user($company, 'other');
+        $admin->forceFill(['user_role' => 'admin'])->save();
+        $root = $this->user($company, 'other');
+        $root->forceFill(['user_role' => 'superadmin'])->save();
+        OndemandSheet::create(['company_id' => $company->id, 'code' => '20261227-000000-abcd', 'meta' => '{}', 'model' => '{"plans":[{}],"active":0}']);
+
+        // 選ばれていない人は使えない
+        $this->actingAs($viewer)->get(route('ondemand.board'))->assertForbidden();
+        $this->actingAs($admin)->get(route('ondemand.access.index'))->assertForbidden();
+
+        $items = [['user_id' => $viewer->id, 'enabled' => true], ['user_id' => $member->id, 'enabled' => true]];
+        $this->actingAs($root)->get(route('ondemand.access.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Ondemand/Access/Index', false)->has('users', 1));
+        // もともと使える人は、閲覧の行を作らない
+        $this->actingAs($root)->putJson(route('ondemand.access.save'), ['enabled' => true, 'items' => $items])->assertOk()->assertJson(['changed' => 1]);
+
+        $this->actingAs($viewer)->get(route('ondemand.estimates.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('Ondemand/Estimates/Index', false)->has('rows', 1)->where('auth.user.ondemandAccess', 'view'));
+        $this->actingAs($viewer)->get(route('ondemand.settlements.show', '20261227-000000-abcd'))->assertOk();
+        $this->actingAs($viewer)->getJson(route('ondemand.api.saved'))->assertOk()->assertJsonCount(1);
+        $page = $this->actingAs($viewer)->get(route('ondemand.sheet'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('chat.js"></script>', $page);
+        $this->assertStringContainsString('閲覧のみ', $page);
+        $this->actingAs($viewer)->postJson(route('ondemand.api.save'), ['meta' => [], 'model' => []])->assertForbidden();
+        $this->actingAs($viewer)->postJson(route('ondemand.api.delete'), ['id' => '20261227-000000-abcd'])->assertForbidden();
+        $this->actingAs($viewer)->postJson(route('ondemand.api.settlement.save'), ['id' => '20261227-000000-abcd', 'data' => ['rows' => []]])->assertForbidden();
+        $this->actingAs($viewer)->get(route('ondemand.clients.index'))->assertForbidden();
+        $this->actingAs($member)->get(route('ondemand.board'))->assertOk();
+
+        // OFF にすると SuperAdmin 以外は使えない
+        $this->actingAs($root)->putJson(route('ondemand.access.save'), ['enabled' => false, 'items' => []])->assertOk();
+        foreach ([$viewer, $member, $admin] as $user) {
+            $this->actingAs($user)->get(route('ondemand.board'))->assertForbidden();
+        }
+        $this->actingAs($root)->get(route('ondemand.board'))->assertOk();
     }
 
     private function company(string $code): Company
