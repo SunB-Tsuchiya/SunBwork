@@ -19,16 +19,25 @@ class PriceMasterController extends Controller
 
     public function __construct(private PriceMaster $prices) {}
 
-    public function index(Request $request)
+    public function index(Request $request, SheetController $sheets)
     {
         $companyId = $this->ondemandCompanyId($request->user());
         $masters = OndemandPriceMaster::with('entries')->where('company_id', $companyId)
-            ->orderBy('category')->orderByDesc('line_count')->orderBy('id')->get();
+            ->orderByDesc('line_count')->orderBy('id')->get();
+        // 見積画面の区分と項目の選択欄と同じ順に並べる
+        $options = $sheets->options($companyId);
+        $positions = $this->positions($options);
+        $last = [count($options['sections']), 0, 0];
+        $sizeRank = [];
+        foreach ($options['works'] as $rank => [$item, $size]) {
+            $sizeRank[$item.'|'.$size] ??= $rank;
+        }
+        $masters = $masters->sortBy(fn ($m) => [...($positions[$m->item_name] ?? $last), $sizeRank[$m->item_name.'|'.$m->format_size] ?? PHP_INT_MAX])->values();
         $mismatches = $this->prices->mismatches($companyId, $masters, $this->today());
 
         return inertia('Ondemand/Prices/Index', [
             'items' => $masters->map(fn ($m) => [
-                'id' => $m->id, 'category' => $m->category, 'item' => $m->item_name, 'size' => $m->format_size,
+                'id' => $m->id, 'category' => $options['sections'][$positions[$m->item_name][0] ?? -1]['label'] ?? 'その他', 'item' => $m->item_name, 'size' => $m->format_size,
                 'status' => $m->status, 'steady' => $m->steady, 'lines' => $m->line_count,
                 'mismatches' => array_slice($mismatches[$m->id] ?? [], 0, 5),
                 'mismatchCount' => count($mismatches[$m->id] ?? []),
@@ -42,6 +51,36 @@ class PriceMasterController extends Controller
             'today' => $this->today()->format('Y-m-d'),
             'fromStart' => PriceMaster::FROM_START,
         ]);
+    }
+
+    /**
+     * 項目名 => [区分の順, 1段目の順, 項目の順]。
+     * 見積画面(sheet.html の levels)は、出力と用紙を1段目でまとめて出すので、同じようにまとめる。
+     */
+    private function positions(array $options): array
+    {
+        $positions = [];
+        foreach ($options['sections'] as $s => $section) {
+            $groups = [];
+            foreach ($section['items'] as $i => $item) {
+                $first = $item;
+                if (str_contains($section['label'], '出力') && preg_match('/^(\dc\/\dc)\s*[（(].+?[）)]/u', $item, $m)) {
+                    $first = $m[1];
+                } elseif (str_contains($section['label'], '用紙')) {
+                    if (preg_match('/^常備紙／(.+?)〈.+?〉/u', $item, $m)) {
+                        $first = $m[1];
+                    } elseif (preg_match('/^名刺常備紙／./u', $item)) {
+                        $first = '名刺用紙';
+                    } elseif (preg_match('/^色上質〈.+?〉/u', $item)) {
+                        $first = '色上質';
+                    }
+                }
+                $groups[$first] ??= count($groups);
+                $positions[$item] = [$s, $groups[$first], $i];
+            }
+        }
+
+        return $positions;
     }
 
     public function draft(Request $request)

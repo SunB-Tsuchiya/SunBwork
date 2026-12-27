@@ -119,13 +119,27 @@ class PriceMasterTest extends TestCase
         $this->actingAs($viewer)->post(route('ondemand.master.status'), ['ids' => [$master->id], 'status' => 'free'])->assertForbidden();
     }
 
-    private function line(string $client, int $quantity, int $price, string $item = '架空出力'): void
+    public function test_一覧は見積の選択欄と同じ順で_その他は最後(): void
+    {
+        // 区分のない項目は、行数が多くても「その他」として最後
+        foreach (range(1, 30) as $i) {
+            $this->line('一般商事', 1, 5, '架空雑費', '');
+        }
+        $user = $this->user('ondemand');
+        $this->actingAs($user)->post(route('ondemand.master.draft'));
+
+        $this->actingAs($user)->get(route('ondemand.master.index'))->assertOk()
+            ->assertInertia(fn (Assert $p) => $p->where('items', fn ($items) => collect($items)->pluck('item')->all() === ['架空出力', '架空加工', '架空雑費']
+                && collect($items)->pluck('category')->all() === ['架空分類', '架空分類', 'その他']));
+    }
+
+    private function line(string $client, int $quantity, int $price, string $item = '架空出力', string $category = '架空分類'): void
     {
         $this->rowNumber++;
         OndemandHistoryLine::create([
             'import_id' => $this->importId, 'company_id' => $this->company->id, 'source_year' => 2026,
             'source_row_number' => $this->rowNumber, 'order_number' => 'D-'.$this->rowNumber, 'client_name' => $client,
-            'product_name' => '架空冊子', 'category' => '架空分類', 'item_name' => $item, 'format_size' => 'A4',
+            'product_name' => '架空冊子', 'category' => $category, 'item_name' => $item, 'format_size' => 'A4',
             'quantity' => $quantity, 'unit_price' => $price, 'line_amount' => $quantity * $price, 'order_amount' => $quantity * $price,
             'plate_date' => '2026-06-01',
         ]);
