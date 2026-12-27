@@ -2,6 +2,26 @@
 
 use Illuminate\Support\Str;
 
+// 見積用DB。サンエー印刷の見積(estimates)も、専用の設定がなければ同じ DB を使う
+$mitsumori = [
+    'driver' => env('MITSUMORI_DB_CONNECTION', 'mysql'),
+    'host' => env('MITSUMORI_DB_HOST', env('DB_HOST', '127.0.0.1')),
+    'port' => env('MITSUMORI_DB_PORT', env('DB_PORT', '3306')),
+    'database' => env('MITSUMORI_DB_DATABASE', ''),
+    'username' => env('MITSUMORI_DB_USERNAME', env('DB_USERNAME', 'root')),
+    'password' => env('MITSUMORI_DB_PASSWORD', env('DB_PASSWORD', '')),
+    'unix_socket' => env('MITSUMORI_DB_SOCKET', env('DB_SOCKET', '')),
+    'charset' => env('DB_CHARSET', 'utf8mb4'),
+    'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
+    'prefix' => '',
+    'prefix_indexes' => true,
+    'strict' => true,
+    'engine' => null,
+    'options' => extension_loaded('pdo_mysql') ? array_filter([
+        PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+    ]) : [],
+];
+
 return [
 
     /*
@@ -35,8 +55,9 @@ return [
 
     'connections' => [
 
-        // 見積(サンエー印刷)の実績DB。本体とは別。読み取り専用のユーザーでつなぐ(.env の ESTIMATES_DB_*)
-        'estimates' => [
+        // 見積(サンエー印刷)の実績DB。本体とは別。手元は読み取り専用のユーザーでつなぐ(.env の ESTIMATES_DB_*)。
+        // ESTIMATES_DB_DATABASE を書かない環境(本番)は、MITSUMORI_DB_* の DB を使う
+        'estimates' => ! env('ESTIMATES_DB_DATABASE') && env('MITSUMORI_DB_DATABASE') ? $mitsumori : [
             'driver' => 'mysql',
             'host' => env('ESTIMATES_DB_HOST', 'host.docker.internal'),
             'port' => env('ESTIMATES_DB_PORT', '3307'),
@@ -110,24 +131,7 @@ return [
         ],
 
         // 見積・精算(過去の明細を含む)専用。本体DBとは別に持つ。
-        'mitsumori' => [
-            'driver' => env('MITSUMORI_DB_CONNECTION', 'mysql'),
-            'host' => env('MITSUMORI_DB_HOST', env('DB_HOST', '127.0.0.1')),
-            'port' => env('MITSUMORI_DB_PORT', env('DB_PORT', '3306')),
-            'database' => env('MITSUMORI_DB_DATABASE', ''),
-            'username' => env('MITSUMORI_DB_USERNAME', env('DB_USERNAME', 'root')),
-            'password' => env('MITSUMORI_DB_PASSWORD', env('DB_PASSWORD', '')),
-            'unix_socket' => env('MITSUMORI_DB_SOCKET', env('DB_SOCKET', '')),
-            'charset' => env('DB_CHARSET', 'utf8mb4'),
-            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'strict' => true,
-            'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
-        ],
+        'mitsumori' => $mitsumori,
 
         'mariadb' => [
             'driver' => 'mariadb',
