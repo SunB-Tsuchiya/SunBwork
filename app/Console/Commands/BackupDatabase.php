@@ -14,13 +14,15 @@ class BackupDatabase extends Command
     /** バックアップ対象の接続。同じDBを指す接続は1回だけ取る */
     private const CONNECTIONS = ['mysql', 'sales', 'mginbon', 'mitsumori', 'estimates'];
 
-    protected $signature = 'backup:database';
+    protected $signature = 'backup:database
+        {--weekly : 週間バックアップ。weekly/に今回分と前回分(.prev)の2世代を残す}';
 
     protected $description = '管理している全DBをmysqldumpでgzip圧縮し、storage/app/backupsにDBごとに1ファイルで上書き保存する';
 
     public function handle(): int
     {
-        $directory = storage_path('app/backups');
+        $weekly = (bool) $this->option('weekly');
+        $directory = storage_path($weekly ? 'app/backups/weekly' : 'app/backups');
         File::ensureDirectoryExists($directory);
 
         $failed = false;
@@ -30,7 +32,7 @@ class BackupDatabase extends Command
 
             try {
                 $path = "{$directory}/{$database}.sql.gz";
-                $this->dump($connection, $path);
+                $this->dump($connection, $path, $weekly ? "{$directory}/{$database}.prev.sql.gz" : null);
 
                 $sizeMb = round(filesize($path) / 1024 / 1024, 2);
                 $this->info("バックアップ完了: {$path} ({$sizeMb} MB)");
@@ -74,7 +76,7 @@ class BackupDatabase extends Command
     }
 
     /** 一時ファイルに書き出し、最後まで成功したときだけ前回のファイルを上書きする */
-    private function dump(array $connection, string $path): void
+    private function dump(array $connection, string $path, ?string $previousPath): void
     {
         $tmpPath = "{$path}.tmp";
 
@@ -118,6 +120,11 @@ class BackupDatabase extends Command
 
             if ($writeFailed || ! $closed) {
                 throw new RuntimeException('書き込みに失敗しました（容量不足の可能性）');
+            }
+
+            // 新しいバックアップが成功したときだけ、今あるファイルを前回分に繰り下げる
+            if ($previousPath !== null && File::exists($path) && ! rename($path, $previousPath)) {
+                throw new RuntimeException("前回分に繰り下げられません: {$previousPath}");
             }
 
             if (! rename($tmpPath, $path)) {

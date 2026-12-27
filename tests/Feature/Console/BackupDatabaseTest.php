@@ -84,6 +84,31 @@ SH);
         $this->assertNotContains('borrowed_db.sql.gz', $this->backupFiles());
     }
 
+    public function test_weekly_keeps_two_generations_without_touching_daily_files(): void
+    {
+        File::ensureDirectoryExists(storage_path('app/backups/weekly'));
+        File::put(storage_path('app/backups/weekly/main_db.sql.gz'), 'last week');
+
+        $this->artisan('backup:database --weekly')->assertSuccessful();
+
+        $this->assertSame('last week', File::get(storage_path('app/backups/weekly/main_db.prev.sql.gz')));
+        $this->assertSame("dump of main_db\n", $this->read('weekly/main_db'));
+        $this->assertFileDoesNotExist(storage_path('app/backups/main_db.sql.gz'));
+    }
+
+    public function test_weekly_keeps_both_generations_when_dump_fails(): void
+    {
+        config(['database.connections.mysql.database' => 'broken_db']);
+        File::ensureDirectoryExists(storage_path('app/backups/weekly'));
+        File::put(storage_path('app/backups/weekly/broken_db.sql.gz'), 'last week');
+        File::put(storage_path('app/backups/weekly/broken_db.prev.sql.gz'), 'two weeks ago');
+
+        $this->artisan('backup:database --weekly')->assertFailed();
+
+        $this->assertSame('last week', File::get(storage_path('app/backups/weekly/broken_db.sql.gz')));
+        $this->assertSame('two weeks ago', File::get(storage_path('app/backups/weekly/broken_db.prev.sql.gz')));
+    }
+
     private function setSearchPath(string $path): void
     {
         putenv("PATH={$path}");

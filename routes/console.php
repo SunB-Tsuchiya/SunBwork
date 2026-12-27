@@ -21,6 +21,8 @@ Schedule::command('schedule:send-notifications')->dailyAt('08:00');
 
 // 本番DBバックアップ: 毎日 0:00（管理している全DBを、DBごとに1ファイルで上書き）
 Schedule::command('backup:database')->dailyAt('00:00')->timezone('Asia/Tokyo')->withoutOverlapping();
+// 週間バックアップ: 月曜 0:00（今週分と前週分の2世代。異常時に1週間以上前へ戻るための保険）
+Schedule::command('backup:database --weekly')->weeklyOn(1, '00:00')->timezone('Asia/Tokyo')->withoutOverlapping();
 
 // 売上分析Excel取込のプレビューキャッシュ（期限切れファイル）を毎時削除・容量をログ記録
 Schedule::command('sales:prune-preview-cache')->hourly();
