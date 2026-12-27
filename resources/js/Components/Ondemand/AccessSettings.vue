@@ -1,8 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
-import AppLayout from '@/layouts/AppLayout.vue';
 
 const props = defineProps({
     enabled: { type: Boolean, default: false },
@@ -12,6 +10,7 @@ const props = defineProps({
 
 const EMPLOYMENT_LABELS = { regular: '正社員', contract: '契約社員', dispatch: '派遣社員', outsource: '業務委託' };
 
+// SuperAdmin の「Admin権限管理」の下に置く。
 // 申請者管理のメンバー設定と同じ形: スイッチを動かして、まとめて「保存する」
 const local = ref(props.users.map((u) => ({ ...u })));
 const saved = ref(new Map(props.users.map((u) => [u.id, u.enabled])));
@@ -73,15 +72,8 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
 </script>
 
 <template>
-    <AppLayout title="オンデマンドの表示の設定">
-        <template #header>
-            <div class="flex items-center gap-3">
-                <Link :href="route('ondemand.dashboard')" class="rounded bg-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-300">← ダッシュボードに戻る</Link>
-                <h2 class="text-xl font-semibold text-gray-800">オンデマンドの表示の設定</h2>
-            </div>
-        </template>
-
-        <div class="mx-auto max-w-3xl rounded bg-white p-6 shadow">
+        <div class="mt-6 rounded bg-white px-4 py-6 shadow sm:p-6">
+            <h3 class="mb-2 text-base font-semibold text-gray-800">オンデマンドの表示の設定</h3>
             <p class="text-sm text-gray-500">
                 「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
                 OFF の間は、SuperAdmin だけに表示されます。変更したら、「保存する」を押してください。
@@ -144,5 +136,4 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
                 </span>
             </div>
         </div>
-    </AppLayout>
 </template>

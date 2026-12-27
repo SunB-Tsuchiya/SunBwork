@@ -21,7 +21,6 @@ const topTabs = computed(() => [
     { key: 'dashboard', label: 'ダッシュボード', href: route('ondemand.dashboard') },
     { key: 'estimates', label: '見積・精算', href: route('ondemand.estimates.index') },
     { key: 'schedule', label: 'スケジュール', href: route('ondemand.board') },
-    ...(page.props.auth?.user?.isSuperAdmin ? [{ key: 'access', label: '表示の設定', href: route('ondemand.access.index') }] : []),
 ]);
 const activeTop = computed(() => {
     if (current.value === 'dashboard' || current.value === 'access') return current.value;

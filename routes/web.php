@@ -1892,8 +1892,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             });
         });
 
-        // 表示の設定(SuperAdmin だけ)
-        Route::get('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'index'])->name('access.index');
+        // 表示の設定の保存(SuperAdmin だけ。画面は SuperAdmin の Admin権限管理の中)
         Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
 
         // スケジュールボード

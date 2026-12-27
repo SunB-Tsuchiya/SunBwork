@@ -9,8 +9,6 @@ const props = defineProps({
 const page = usePage();
 const canAccessSalesAnalysis = computed(() => page.props.auth?.canAccessSalesAnalysis ?? false);
 const canAccessWorkRecordTrial = computed(() => page.props.auth?.canAccessWorkRecordTrial ?? false);
-const canAccessWorkHubPreview = computed(() => page.props.auth?.user?.user_role === 'superadmin'
-    && Boolean(page.props.userWorkHub?.enabled) && page.props.auth?.companyType !== 'general');
 
 function tryRoute(name) {
     try { return route(name); } catch { return null; }
@@ -19,7 +17,6 @@ function tryRoute(name) {
 // The original routes and access checks are shared by desktop and mobile.
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'superadmin.dashboard', matches: ['superadmin.dashboard'] },
-    { key: 'work_hub_preview', group: null, label: '仕事・案件（試用）', route: 'user.myjobbox.index', matches: ['user.myjobbox.'], visible: canAccessWorkHubPreview.value },
 
     { key: 'companies', group: 'people', label: '会社の追加と管理', route: 'superadmin.companies.index', matches: ['superadmin.companies.'] },
     { key: 'company_groups', group: 'people', label: 'グループ会社設定', route: 'super-admin.company-groups.index', matches: ['super-admin.company-groups.'] },
