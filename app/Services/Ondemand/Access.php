@@ -5,6 +5,7 @@ namespace App\Services\Ondemand;
 use App\Models\Department;
 use App\Models\Ondemand\OndemandAccessSetting;
 use App\Models\Ondemand\OndemandViewer;
+use Illuminate\Database\QueryException;
 
 /**
  * オンデマンドを誰が使えるか。
@@ -16,6 +17,18 @@ class Access
     public const VIEW = 'view';
 
     public static function level($user): ?string
+    {
+        // 全画面の共有値で呼ぶので、表がまだない・読めないときもサイト全体は止めない
+        try {
+            return self::resolve($user);
+        } catch (QueryException $e) {
+            report($e);
+
+            return null;
+        }
+    }
+
+    private static function resolve($user): ?string
     {
         if (! $user) {
             return null;
