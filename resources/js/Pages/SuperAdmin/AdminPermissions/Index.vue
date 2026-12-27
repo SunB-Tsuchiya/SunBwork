@@ -1,12 +1,9 @@
 <script setup>
 import AppLayout from '@/layouts/AppLayout.vue';
-import AccessSettings from '@/Components/Ondemand/AccessSettings.vue';
 import { Link } from '@inertiajs/vue3';
 
 defineProps({
     admins:     { type: Array,  default: () => [] },
-    // SuperAdmin のときだけ届く
-    ondemand:   { type: Object, default: null },
     indexRoute: { type: String, default: 'superadmin.admin_permissions.index' },
     editRoute:  { type: String, default: 'superadmin.admin_permissions.edit' },
 });
@@ -90,7 +87,5 @@ const permKeys = Object.keys(permLabels);
                 </table>
             </div>
         </div>
-
-        <AccessSettings v-if="ondemand" v-bind="ondemand" />
     </AppLayout>
 </template>

@@ -138,8 +138,8 @@ class ScheduleBoardTest extends TestCase
         $this->actingAs($admin)->putJson(route('ondemand.access.save'), ['enabled' => true, 'items' => []])->assertForbidden();
 
         $items = [['user_id' => $viewer->id, 'enabled' => true], ['user_id' => $member->id, 'enabled' => true]];
-        $this->actingAs($root)->get(route('superadmin.admin_permissions.index'))->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SuperAdmin/AdminPermissions/Index', false)->has('ondemand.users'));
+        $this->actingAs($root)->get(route('superadmin.ondemand_access.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 1));
         // もともと使える人は、閲覧の行を作らない
         $this->actingAs($root)->putJson(route('ondemand.access.save'), ['enabled' => true, 'items' => $items])->assertOk()->assertJson(['changed' => 1]);
 

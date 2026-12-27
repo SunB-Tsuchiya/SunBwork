@@ -821,6 +821,9 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::get('admin-permissions/{adminuser}/edit', [App\Http\Controllers\SuperAdmin\AdminPermissionController::class, 'edit'])->name('admin_permissions.edit');
         Route::put('admin-permissions/{adminuser}', [App\Http\Controllers\SuperAdmin\AdminPermissionController::class, 'update'])->name('admin_permissions.update');
 
+        // オンデマンドの表示の設定
+        Route::get('ondemand-access', [App\Http\Controllers\Ondemand\AccessController::class, 'index'])->name('ondemand_access.index');
+
         // 売上分析 利用許可設定（SuperAdmin限定。対象はAdmin/Clerkのみ）
         Route::get('sales-analysis-permissions', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'index'])->name('sales_analysis_permissions.index');
         Route::put('sales-analysis-permissions/{user}', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'update'])->name('sales_analysis_permissions.update');
@@ -1892,7 +1895,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             });
         });
 
-        // 表示の設定の保存(SuperAdmin だけ。画面は SuperAdmin の Admin権限管理の中)
+        // 表示の設定の保存(SuperAdmin だけ。画面は superadmin.ondemand_access.index)
         Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
 
         // スケジュールボード

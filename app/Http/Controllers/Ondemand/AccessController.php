@@ -4,13 +4,11 @@ namespace App\Http\Controllers\Ondemand;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
-use App\Models\Company;
 use App\Models\Department;
 use App\Models\Ondemand\OndemandAccessSetting;
 use App\Models\Ondemand\OndemandViewer;
 use App\Models\User;
 use App\Services\Ondemand\Access;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -21,24 +19,9 @@ class AccessController extends Controller
 
     private const EMPLOYMENT_PRIORITY = ['regular' => 1, 'contract' => 2, 'dispatch' => 3, 'outsource' => 4];
 
-    /** 「Admin権限管理」の画面に渡す内容。サン・ブレーンの会社がない・表が読めないときは null */
-    public function settings(Request $request): ?array
+    /** SuperAdmin の「権限管理 → オンデマンド表示設定」 */
+    public function index(Request $request)
     {
-        // 元からある画面に載せているので、オンデマンド側の不調で画面ごと止めない
-        try {
-            return $this->readSettings($request);
-        } catch (QueryException $e) {
-            report($e);
-
-            return null;
-        }
-    }
-
-    private function readSettings(Request $request): ?array
-    {
-        if (! Company::where('company_type', 'sunbrain')->exists()) {
-            return null;
-        }
         $companyId = $this->companyId($request);
         $viewers = OndemandViewer::where('company_id', $companyId)->pluck('user_id')->flip();
 
@@ -56,11 +39,11 @@ class AccessController extends Controller
             'enabled' => $viewers->has($u->id),
         ]);
 
-        return [
+        return inertia('SuperAdmin/OndemandAccess/Index', [
             'enabled' => (bool) OndemandAccessSetting::where('company_id', $companyId)->value('enabled'),
             'users' => $users,
             'departments' => Department::where('company_id', $companyId)->orderBy('sort_order')->orderBy('id')->get(['id', 'name']),
-        ];
+        ]);
     }
 
     public function save(Request $request)

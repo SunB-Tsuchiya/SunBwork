@@ -76,4 +76,4 @@
 - 表示は OFF（SuperAdmin のみ）。Changelog は本番未登録。過去明細の本番取り込みは未実施（別途確認）。
 - **次の作業ブランチは feature/ondemand（サーバーと同じ系統）から作る。** GitHub の main はサーバーより古い別系統なので、そこから作ると `git pull --ff-only` できない。main への push はしない。
 - scripts/deploy-assets.sh の表示と終了コードを修正（送信件数を数える・送信失敗で止まる）。
-- 表示の設定は SuperAdmin の「権限管理 → Admin権限管理」の下に移した（オンデマンドのタブからは削除）。SuperAdmin の「仕事・案件（試用）」タブも削除（画面とルートは残る）。
+- 表示の設定は SuperAdmin の「権限管理 → オンデマンド表示設定」タブに移した（オンデマンドのタブからは削除）。SuperAdmin の「仕事・案件（試用）」タブも削除（画面とルートは残る）。

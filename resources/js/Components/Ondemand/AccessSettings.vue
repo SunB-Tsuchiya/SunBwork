@@ -10,7 +10,7 @@ const props = defineProps({
 
 const EMPLOYMENT_LABELS = { regular: '正社員', contract: '契約社員', dispatch: '派遣社員', outsource: '業務委託' };
 
-// SuperAdmin の「Admin権限管理」の下に置く。
+// SuperAdmin の「権限管理 → オンデマンド表示設定」の中身。
 // 申請者管理のメンバー設定と同じ形: スイッチを動かして、まとめて「保存する」
 const local = ref(props.users.map((u) => ({ ...u })));
 const saved = ref(new Map(props.users.map((u) => [u.id, u.enabled])));
@@ -72,8 +72,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
 </script>
 
 <template>
-        <div class="mt-6 rounded bg-white px-4 py-6 shadow sm:p-6">
-            <h3 class="mb-2 text-base font-semibold text-gray-800">オンデマンドの表示の設定</h3>
+        <div class="rounded bg-white px-4 py-6 shadow sm:p-6">
             <p class="text-sm text-gray-500">
                 「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
                 OFF の間は、SuperAdmin だけに表示されます。変更したら、「保存する」を押してください。

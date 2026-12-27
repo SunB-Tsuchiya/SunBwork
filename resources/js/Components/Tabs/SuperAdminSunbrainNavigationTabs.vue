@@ -32,6 +32,7 @@ const entries = computed(() => [
     { key: 'admin_permissions', group: 'permissions', label: 'Admin権限管理', route: 'superadmin.admin_permissions.index', matches: ['superadmin.admin_permissions.'] },
     { key: 'sales_analysis_permissions', group: 'permissions', label: '売上分析 利用許可設定', route: 'superadmin.sales_analysis_permissions.index', matches: ['superadmin.sales_analysis_permissions.'] },
     { key: 'applicants', group: 'permissions', label: '申請者管理', route: 'admin.applicants.index', matches: ['admin.applicants.'] },
+    { key: 'ondemand_access', group: 'permissions', label: 'オンデマンド表示設定', route: 'superadmin.ondemand_access.index', matches: ['superadmin.ondemand_access.'] },
 
     { key: 'ai', group: 'settings', label: 'AI設定', route: 'superadmin.ai.index', matches: ['superadmin.ai.'] },
     { key: 'scripts', group: 'settings', label: 'スクリプト管理', route: 'superadmin.scripts.index', matches: ['superadmin.scripts.'] },

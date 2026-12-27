@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\Ondemand\AccessController;
 use App\Models\AdminPermission;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -51,7 +50,6 @@ class AdminPermissionController extends Controller
             'admins'     => $admins,
             'indexRoute' => $indexRoute,
             'editRoute'  => $editRoute,
-            'ondemand'   => $isSuperAdmin ? app(AccessController::class)->settings(request()) : null,
         ]);
     }
 
