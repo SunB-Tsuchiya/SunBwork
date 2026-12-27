@@ -145,7 +145,8 @@ const byReason = computed(() => {
 });
 const blocked = computed(() => {
     if (data.value.rows.some((r) => changeOf(r) && !reasonOf(r))) return '理由が選ばれていない行があります';
-    return extraText.value && !data.value.extraDone ? '運賃・調整などが行に入っていません' : '';
+    if (extraText.value && !data.value.extraDone) return '運賃・調整などが行に入っていません';
+    return data.value.order_number?.trim() && data.value.plate_date ? '' : '確定するには、受注番号とSB下版日を入れてください';
 });
 const inputRows = computed(() =>
     data.value.rows.filter((r) => !r.removed && (r.name || amountOf(r)))
@@ -157,10 +158,11 @@ async function save(done) {
     busy.value = true;
     try {
         const rows = data.value.rows.map((r) => ({ ...r, reason: reasonOf(r) }));
-        await axios.post(route('ondemand.api.settlement.save'), { id: props.code, data: { ...data.value, rows, done } });
+        const { data: result } = await axios.post(route('ondemand.api.settlement.save'), { id: props.code, data: { ...data.value, rows, done } });
         data.value.done = done;
         dirty.value = false;
-        message.value = done ? '精算を確定しました。' : '下書きを保存しました。';
+        const added = { added: '精算を確定し、通算データに追加しました。', excel: '精算を確定しました。この受注番号は Excel の取り込みにあるので、通算データは Excel のほうを使います。' };
+        message.value = done ? (added[result.history] ?? '精算を確定しました。') : '下書きを保存しました。';
     } catch (e) {
         alert(e.response?.data?.error || '保存できませんでした。ページを読み込み直してください。');
     } finally {

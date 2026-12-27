@@ -49,9 +49,9 @@ class HistoryImporter
     }
 
     /** @param  array<int, array<int, array<string, mixed>>>  $books  read() の戻り値 */
-    public function replace(int $companyId, array $books): OndemandImport
+    public function replace(int $companyId, array $books, bool $keepOtherYears = false): OndemandImport
     {
-        return DB::connection((new OndemandImport)->getConnectionName())->transaction(function () use ($companyId, $books) {
+        return DB::connection((new OndemandImport)->getConnectionName())->transaction(function () use ($companyId, $books, $keepOtherYears) {
             $previousId = OndemandImport::where('company_id', $companyId)->where('is_active', true)->value('id');
 
             $import = OndemandImport::create([
@@ -72,6 +72,10 @@ class HistoryImporter
                 }
             }
 
+            if ($keepOtherYears && $previousId) {
+                $this->copyYears($previousId, $import, array_keys($books));
+            }
+
             OndemandImport::where('company_id', $companyId)->where('is_active', true)->update(['is_active' => false]);
             $import->update(['is_active' => true]);
 
@@ -82,6 +86,23 @@ class HistoryImporter
 
             return $import;
         });
+    }
+
+    /** 今回のファイルにない年は、前の取り込みから写す(精算から足した行は、あとで足し直す) */
+    private function copyYears(int $previousId, OndemandImport $import, array $years): void
+    {
+        $columns = ['company_id', 'source_year', 'source_row_number', 'color_count', 'quantity', 'unit_price', 'line_amount',
+            'order_amount', 'plate_date', ...self::TEXT_COLUMNS];
+        $from = OndemandHistoryLine::query()->toBase()->where('import_id', $previousId)->whereNull('settlement_id')
+            ->whereNotIn('source_year', $years)->select($columns)->selectRaw('? as import_id', [$import->id]);
+        OndemandHistoryLine::query()->toBase()->insertUsing([...$columns, 'import_id'], $from);
+
+        $all = OndemandHistoryLine::query()->toBase()->where('import_id', $import->id);
+        $import->update([
+            'year_from' => (int) (clone $all)->min('source_year'),
+            'year_to' => (int) (clone $all)->max('source_year'),
+            'line_count' => $all->count(),
+        ]);
     }
 
     private function toRecord(array $row, int $importId, int $companyId, int $year): array

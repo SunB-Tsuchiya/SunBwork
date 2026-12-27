@@ -1907,6 +1907,13 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
 
         // スケジュールボード
+        // 作業明細の Excel の取り込み
+        Route::controller(\App\Http\Controllers\Ondemand\ImportController::class)->prefix('import')->name('import.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('preview', 'preview')->name('preview');
+            Route::post('store', 'store')->name('store');
+            Route::post('undo', 'undo')->name('undo');
+        });
         // 単価マスター
         Route::controller(\App\Http\Controllers\Ondemand\PriceMasterController::class)->prefix('master')->name('master.')->group(function () {
             Route::get('/', 'index')->name('index');

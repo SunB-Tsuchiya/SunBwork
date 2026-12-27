@@ -82,17 +82,30 @@ class SettlementController extends Controller
         $text = fn (string $key, int $max): ?string => is_string($body->data->$key ?? null) && $body->data->$key !== ''
             ? mb_substr($body->data->$key, 0, $max) : null;
         $date = $text('plate_date', 10);
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) $date) ? $date : null;
+        $order = trim((string) $text('order_number', 64));
+        $done = ($body->data->done ?? false) === true;
+        // 確定した精算は通算データに足すので、重複を防ぐ受注番号と日付が要る
+        if ($done) {
+            if ($order === '' || $date === null) {
+                return response()->json(['error' => '確定するには、受注番号とSB下版日を入れてください。'], 422);
+            }
+            if (OndemandSettlement::where('company_id', $sheet->company_id)->where('confirmed', true)
+                ->where('order_number', $order)->where('sheet_id', '!=', $sheet->id)->exists()) {
+                return response()->json(['error' => 'この受注番号の精算は、すでに確定しています。'], 422);
+            }
+        }
 
-        OndemandSettlement::updateOrCreate(['sheet_id' => $sheet->id], [
+        $settlement = OndemandSettlement::updateOrCreate(['sheet_id' => $sheet->id], [
             'company_id' => $sheet->company_id,
             'user_id' => $request->user()->id,
-            'order_number' => $text('order_number', 64),
-            'plate_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string) $date) ? $date : null,
-            'confirmed' => ($body->data->done ?? false) === true,
+            'order_number' => $order !== '' ? $order : null,
+            'plate_date' => $date,
+            'confirmed' => $done,
             'data' => json_encode($body->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
         ]);
 
-        return response()->json((object) []);
+        return response()->json(['history' => app(\App\Services\Ondemand\SettlementHistory::class)->sync($settlement)]);
     }
 
     private function sheet(Request $request, string $code): OndemandSheet
