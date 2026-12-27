@@ -37,6 +37,7 @@ class AccessController extends Controller
             'position_title' => $u->positionTitle?->name,
             'employment_type' => $u->employment_type ?? 'regular',
             'enabled' => $viewers->has($u->id),
+            'is_admin' => $u->isAdmin(),
         ]);
 
         return inertia('SuperAdmin/OndemandAccess/Index', [
@@ -87,11 +88,11 @@ class AccessController extends Controller
         return $this->ondemandCompanyId($request->user());
     }
 
-    /** 閲覧を選べる人。所属や役割でもともと使える人と SuperAdmin は除く */
+    /** 表で選べる人。Admin と、所属ではもともと使えない人。SuperAdmin とオンデマンド部署は除く */
     private function targets(int $companyId)
     {
         return User::with(['department:id,name', 'positionTitle'])
             ->where('company_id', $companyId)->where('is_ghost', false)->get()
-            ->reject(fn (User $u) => $u->isSuperAdmin() || Access::belongs($u));
+            ->reject(fn (User $u) => $u->isSuperAdmin() || (! $u->isAdmin() && Access::belongs($u)));
     }
 }

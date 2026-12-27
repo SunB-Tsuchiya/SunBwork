@@ -56,6 +56,27 @@ class ScheduleBoardTest extends TestCase
         $this->actingAs($user)->get(route('ondemand.sales_reps.index'))->assertOk();
     }
 
+    public function test_非表示の間は_選んだAdminだけが使える(): void
+    {
+        $company = $this->company('TEST_SB3');
+        \App\Models\Ondemand\OndemandAccessSetting::where('company_id', $company->id)->update(['enabled' => false]);
+        $admin = $this->user($company, 'other');
+        $admin->forceFill(['user_role' => 'admin'])->save();
+        $member = $this->user($company, 'ondemand');
+        $level = fn (User $u) => \App\Services\Ondemand\Access::level($u->fresh());
+
+        $this->assertNull($level($admin));
+        foreach ([$admin, $member] as $u) {
+            \App\Models\Ondemand\OndemandViewer::create(['company_id' => $company->id, 'user_id' => $u->id]);
+        }
+        $this->assertSame('manage', $level($admin));
+        $this->assertNull($level($member));
+        $super = $this->user($company, 'other');
+        $super->forceFill(['user_role' => 'superadmin'])->save();
+        $this->actingAs($super)->withSession(['superadmin_context.company_id' => $company->id])->get(route('superadmin.ondemand_access.index'))->assertOk()
+            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 1)->where('users.0.is_admin', true));
+    }
+
     public function test_オンデマンド以外の人は見るだけで_見積の番号も渡らない(): void
     {
         $company = $this->company('TEST_SB2');
@@ -139,7 +160,7 @@ class ScheduleBoardTest extends TestCase
 
         $items = [['user_id' => $viewer->id, 'enabled' => true], ['user_id' => $member->id, 'enabled' => true]];
         $this->actingAs($root)->get(route('superadmin.ondemand_access.index'))->assertOk()
-            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 1));
+            ->assertInertia(fn ($p) => $p->component('SuperAdmin/OndemandAccess/Index', false)->has('users', 2)); // 一般の人と Admin
         // もともと使える人は、閲覧の行を作らない
         $this->actingAs($root)->putJson(route('ondemand.access.save'), ['enabled' => true, 'items' => $items])->assertOk()->assertJson(['changed' => 1]);
 

@@ -37,15 +37,19 @@ class Access
         if ($user->isSuperAdmin()) {
             return self::MANAGE;
         }
-        if ($user->company?->company_type !== 'sunbrain'
-            || ! OndemandAccessSetting::where('company_id', $user->company_id)->where('enabled', true)->exists()) {
+        if ($user->company?->company_type !== 'sunbrain') {
             return null;
+        }
+        $selected = fn (): bool => OndemandViewer::where('company_id', $user->company_id)->where('user_id', $user->id)->exists();
+        // 非表示の間は、表で選んだ Admin だけが使える(公開前の確認用)
+        if (! OndemandAccessSetting::where('company_id', $user->company_id)->where('enabled', true)->exists()) {
+            return $user->isAdmin() && $selected() ? self::MANAGE : null;
         }
         if (self::belongs($user)) {
             return self::MANAGE;
         }
 
-        return OndemandViewer::where('company_id', $user->company_id)->where('user_id', $user->id)->exists() ? self::VIEW : null;
+        return $selected() ? self::VIEW : null;
     }
 
     /** 所属や役割で使える人(会社の Admin / オンデマンド部署) */
