@@ -85,7 +85,7 @@
     if (value("client") && (past.length || state.answers.some(a => a.id === "base"))) {
       const same = past.filter(x => x.match).length;
       list.push({ id: "base", kind: "base", title: "過去の案件", q: "過去の案件候補を使いますか？",
-        help: same ? "案件名が近いものを上に出しています。使うと項目と数量が入り、単価は直近の実績で引き直します。" : "案件名が近いものはありません。この得意先の新しい順です。",
+        help: same ? "案件名が近いものを上に出しています。使うと項目と数量が入り、単価はよく使う単価で引き直します。" : "案件名が近いものはありません。この得意先の新しい順です。",
         options: () => [...past.slice(0, 6).map(x => opt(pastLabel(x), x.id, `${x.match ? "案件名が近い / " : ""}当時の合計 ${comma(x.total)}円 / ${x.rows}行`)), opt("使わない", "")],
         apply: applyBase });
     }

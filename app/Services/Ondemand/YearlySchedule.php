@@ -72,7 +72,7 @@ class YearlySchedule
         usort($rows, fn ($a, $b) => [$a['date'], $a['client'], $a['title']] <=> [$b['date'], $b['client'], $b['title']]);
         usort($extras, fn ($a, $b) => [$a['date'], $a['client']] <=> [$b['date'], $b['client']]);
 
-        return ['rows' => $rows, 'extras' => $extras, 'dataUntil' => $data['dataUntil']];
+        return ['rows' => $rows, 'extras' => $extras, 'dataUntil' => $dataUntil];
     }
 
     /** 前の年の受注を1年ずらす。前の年の実績がまだ無い時期は、一昨年の受注を2年ずらす */

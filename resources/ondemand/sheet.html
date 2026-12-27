@@ -56,6 +56,8 @@
   .addsec { display:block; width:100%; border:1px dashed #94a3b8; background:#f8fafc; cursor:pointer; padding:3px; }
   tr.blockstart td { border-top:2px solid #000; }
   input.manual { color:#1d4ed8; }
+  button.latest { display:block; width:100%; border:0; background:#fef3c7; color:#92400e; font-size:8px; padding:0; cursor:pointer; white-space:nowrap; }
+  button.latest[hidden] { display:none; }
   select.d { appearance:none; text-align:center; text-align-last:center; }
   @media screen { select.d { background:#eef2f7; border-radius:2px; } }
   input.missing { background:#fef3c7; }
@@ -180,7 +182,7 @@
 <div class="work">
 <div class="paper" id="paper"></div>
 <div class="hint">
-  区分を選び、項目を選ぶと、続きの欄(機械や斤量・判型・部品名・宛先や仕様)が出て、直近の単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
+  区分を選び、項目を選ぶと、続きの欄(機械や斤量・判型・部品名・宛先や仕様)が出て、よく使う単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
   一覧にないものは「手入力…」を選びます。PDFにするときは、印刷画面の送信先で「PDFに保存」を選び、用紙はA4縦、「ヘッダーとフッター」はオフにしてください。
 </div>
 </div>
@@ -290,7 +292,18 @@ function recalc() {
     c.price.classList.toggle("manual", !!r.manual);
     c.price.classList.toggle("missing", used(c.sec, r) && !has(r.price) && !has(r.over));
     c.price.title = [r.info, r.past].filter(Boolean).join(" / ");
+    const differs = !r.manual && has(r.latest) && num(r.latest) !== num(r.price);
+    c.latest.hidden = !differs;
+    c.latest.textContent = differs ? `直近は${comma(num(r.latest))}` : "";
   }
+  // 部数の区切りが変わった行は、単価を引き直す(手で直した単価は変えない)
+  let stale = false;
+  for (const { row: r } of cells) {
+    if (r.manual || !r.sig) continue;
+    if (r.band === undefined) r.band = bandOf(r.qty);   // 前に保存した見積は、開いたときの部数を基準にする
+    else if (r.band !== bandOf(r.qty)) stale = true;
+  }
+  if (stale) lookup();
   const sub = allRows(model).reduce((a, r) => a + lineAmount("", r), 0);
   const sum = sub + num(model.freight.price) + num(model.adjust), tax = round(sum * 0.1);
   const values = { sub, sum, tax, gross: sum + tax + num(model.untaxed) };
@@ -376,7 +389,8 @@ async function showBasis(input, row) {
   box.replaceChildren(head);
   if (!res) box.append(el("p", "", "この条件(項目・判型・色数)の実績がありません。単価を手入力してください。"));
   else {
-    box.append(el("p", "", `${SOURCE[res.source]}の直近の単価 = ${comma(res.price)}(幅 ${comma(res.min)}〜${comma(res.max)}、全${res.count}件)`));
+    box.append(el("p", "", `${sourceLabel(res)}でよく使う単価 = ${comma(res.price)}(${res.count}件中${res.matches}件、幅 ${comma(res.min)}〜${comma(res.max)})`));
+    if (res.latest) box.append(el("p", "", `直近の単価は ${comma(res.latest.price)}(${res.latest.date.slice(0, 10)})です。`));
     if (res.ignored_part) box.append(el("p", "", "部品名まで同じ実績がないので、部品名を除いて探しました。"));
     if (res.newer) box.append(el("p", "", `この得意先には、より新しい単価 ${comma(res.newer.price)}(${res.newer.date})があります。`));
     const t = el("table"), th = el("tr");
@@ -538,8 +552,12 @@ async function showSaved() {
 
 // ---- 単価の引き当て ----
 const SOURCE = { job: "同じ案件", client: "この得意先", all: "全部の得意先" };
-const requestFor = r => ({ category: OD.categoryOf[r.name] || "", item_name: r.name, part_name: r.part || "", format_size: r.size || "" });
-const signature = req => JSON.stringify([req, model.client, model.asof]);
+const sourceLabel = x => `${SOURCE[x.source]}${x.banded ? "の部数が近い実績" : ""}${x.old ? "(2年より前)" : ""}`;
+const keyFor = r => ({ category: OD.categoryOf[r.name] || "", item_name: r.name, part_name: r.part || "", format_size: r.size || "" });
+const requestFor = r => ({ ...keyFor(r), quantity: r.qty ?? "" });
+// 部数の区切り(PriceBook と同じ)。区切りが変わったら単価を引き直す
+const bandOf = q => { const n = Number(String(q ?? "").replace(/,/g, "")); return n > 0 ? [1, 10, 50, 100, 500, 1000].filter(x => n > x).length : null; };
+const signature = key => JSON.stringify([key, model.client, model.asof]);
 let timer, seq = 0;
 function lookup() { clearTimeout(timer); timer = setTimeout(fetchPrices, 250); }
 async function fetchPrices() {
@@ -547,22 +565,23 @@ async function fetchPrices() {
   for (const r of allRows(model)) {
     if (r.manual) continue;
     if (!r.name) { delete r.price; delete r.info; delete r.sig; continue; }
-    const req = requestFor(r), sig = signature(req);
-    if (r.sig === sig) continue;   // 条件が同じ行は引き直さない(保存した単価を保つ)
-    targets.push([r, sig]);
-    rows.push(req);
+    const sig = signature(keyFor(r)), band = bandOf(r.qty);
+    if (r.sig === sig && (r.band === undefined || r.band === band)) continue;   // 条件が同じ行は引き直さない(保存した単価を保つ)
+    targets.push([r, sig, band]);
+    rows.push(requestFor(r));
   }
   const mine = ++seq;
   if (!rows.length) { recalc(); return; }
   const res = await (await post("api/prices", { as_of: model.asof, client: model.client, rows })).json();
   if (mine !== seq) return;   // 後から送った分を優先
   if (!Array.isArray(res)) { $("#status").textContent = "単価を引けませんでした。ページを読み込み直してください。"; return; }
-  targets.forEach(([r, sig], k) => {
+  targets.forEach(([r, sig, band], k) => {
     const x = res[k];
-    r.sig = sig;
+    r.sig = sig; r.band = band; delete r.latest;
     if (!x) { delete r.price; r.info = "実績がありません。単価を手入力してください"; return; }
     r.price = x.price;
-    r.info = `${SOURCE[x.source]}の直近(${x.date.slice(0, 10)}) / 全${x.count}件、${comma(x.min)}〜${comma(x.max)}`;
+    if (x.latest) r.latest = x.latest.price;
+    r.info = `${sourceLabel(x)}でよく使う単価(${x.date.slice(0, 10)}) / ${x.count}件中${x.matches}件、${comma(x.min)}〜${comma(x.max)}`;
   });
   recalc();
 }
@@ -847,8 +866,11 @@ function section(t, sec) {
     amount.oninput = () => { if (amount.value === "") delete r.over; else r.over = amount.value; recalc(); };
     amount.onblur = () => recalc();
     if (sec === BLANK) tr.classList.add("nocat");
-    cells.push({ sec, i, row: r, amount, price });
-    tr.append(...cellsFor(sec, r), td(price, "num"), td(amount, "num"), td(field(r, "note")));
+    const latest = el("button", "latest screen-only"); latest.type = "button";
+    latest.onclick = () => { Object.assign(r, { price: r.latest, manual: true, info: "直近の単価を選択" }); recalc(); };
+    const priceCell = td(price, "num"); priceCell.append(latest);
+    cells.push({ sec, i, row: r, amount, price, latest });
+    tr.append(...cellsFor(sec, r), priceCell, td(amount, "num"), td(field(r, "note")));
     t.append(tr);
   });
 }

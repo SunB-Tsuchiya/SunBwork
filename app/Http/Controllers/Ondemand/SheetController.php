@@ -200,7 +200,7 @@ class SheetController extends Controller
     private function row(array $row): array
     {
         return array_map(fn ($v) => is_scalar($v) ? mb_substr((string) $v, 0, 500) : '',
-            array_intersect_key($row, array_flip(['category', 'item_name', 'part_name', 'format_size'])));
+            array_intersect_key($row, array_flip(['category', 'item_name', 'part_name', 'format_size', 'quantity'])));
     }
 
     /** 得意先名の表記ゆれ(全角・半角など)をまとめる。過去にない名前は空 */

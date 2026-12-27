@@ -71,6 +71,27 @@ class SheetTest extends TestCase
             ->assertOk()->assertJsonPath('price', 30)->assertJsonPath('count', 1);
     }
 
+    public function test_よく使う単価を部数の近い実績から引き_直近が違えば知らせる(): void
+    {
+        $importId = OndemandImport::where('company_id', $this->company->id)->value('id');
+        // [部数, 単価, 日付]。部数が少ないときは50が多く直近は60、多いときは20
+        foreach ([[5, 50, '2026-01-10'], [8, 50, '2026-02-10'], [6, 60, '2026-03-10'], [800, 20, '2026-04-10'], [5, 999, '2020-01-01']] as $i => [$qty, $price, $date]) {
+            OndemandHistoryLine::create([
+                'import_id' => $importId, 'company_id' => $this->company->id, 'source_year' => (int) substr($date, 0, 4),
+                'source_row_number' => 100 + $i, 'order_number' => "D-1{$i}", 'client_name' => '架空商事',
+                'product_name' => '架空冊子', 'category' => '架空分類', 'item_name' => '架空出力', 'format_size' => 'A4',
+                'quantity' => $qty, 'unit_price' => $price, 'line_amount' => $qty * $price, 'order_amount' => $qty * $price, 'plate_date' => $date,
+            ]);
+        }
+        $user = $this->user($this->company, 'ondemand');
+        $row = ['category' => '架空分類', 'item_name' => '架空出力', 'format_size' => 'A4'];
+
+        $this->actingAs($user)->postJson(route('ondemand.api.prices'), ['client' => '架空商事', 'as_of' => '2026-12-01', 'rows' => [['quantity' => '7'] + $row, ['quantity' => '900'] + $row]])
+            ->assertOk()
+            ->assertJsonPath('0.price', 50)->assertJsonPath('0.banded', true)->assertJsonPath('0.matches', 2)->assertJsonPath('0.count', 3)->assertJsonPath('0.latest.price', 60)
+            ->assertJsonPath('1.price', 20)->assertJsonPath('1.latest', null);
+    }
+
     public function test_似た仕事を探して_中身を取れる(): void
     {
         $user = $this->user($this->company, 'ondemand');
