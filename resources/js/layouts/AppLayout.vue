@@ -207,7 +207,9 @@ const getTopTabActive = () => {
         if (r.includes('.portfolio.')) return 'portfolio';
         if (r.includes('.weekly_schedule.')) return 'weekly_schedule';
         if (r.includes('broad_projects')) return 'broad_projects';
-        if (r.includes('estimates')) return 'estimates';
+        if (r.startsWith('suna.sales.estimates.')) return 'estimates';
+        if (r.includes('suna_estimate_access')) return 'suna_estimate_access';
+        if (r.startsWith('superadmin.suna.sales.')) return 'suna_sales_access';
         if (r.includes('admin_permissions')) return 'admin_permissions';
         if (r.includes('position_titles')) return 'position_titles';
         if (r.includes('users') || r.includes('adminusers')) return 'users';
@@ -407,7 +409,9 @@ function navigateToRole(role) {
     try {
         // サンエー印刷の営業: 売上レポート（独立レイアウト。許可された人だけ。SunA/Sales）
         if (role === 'sales') {
-            router.get(route('suna.sales.dashboard'));
+            // 見積だけを許可された人は、ダッシュボードを開けないので見積へ
+            const auth = page.props.auth;
+            router.get(route(!auth?.salesReportAccess && auth?.sunaEstimateAccess ? 'suna.sales.estimates.index' : 'suna.sales.dashboard'));
             return;
         }
         // 一般会社の総務/経理: 同じ Clerk エリアを kind 付きで開く（kind はサーバー側セッションに保持）
@@ -693,7 +697,7 @@ function navigateToRole(role) {
                                 type="button" @click="navigateToRole(clerkKind)" :class="roleNavClass(clerkKind)"
                             >{{ clerkKind === 'keiri' ? '経理' : '総務' }}</button>
                             <!-- 営業（売上レポート）。経理の後・ユーザーの前。営業エリアの部署の人（と SuperAdmin）に出す。中の売上レポートは許可された人だけ -->
-                            <button v-if="$page.props.auth.sunaCanEnterSales" type="button" @click="navigateToRole('sales')" :class="roleNavClass('sales')">営業</button>
+                            <button v-if="$page.props.auth.sunaCanEnterSales || $page.props.auth.sunaEstimateAccess" type="button" @click="navigateToRole('sales')" :class="roleNavClass('sales')">営業</button>
                             <button type="button" @click="navigateToRole('user')" :class="roleNavClass('user')">ユーザー</button>
                         </template>
 
@@ -806,7 +810,7 @@ function navigateToRole(role) {
                             >
                                 <span :class="clerkKind === 'keiri' ? 'text-teal-600' : 'text-purple-600'">{{ clerkKind === 'keiri' ? '経理' : '総務' }} Dashboard</span>
                             </ResponsiveNavLink>
-                            <ResponsiveNavLink v-if="$page.props.auth.sunaCanEnterSales" :href="route('suna.sales.dashboard')" :active="route().current('suna.sales.*')">
+                            <ResponsiveNavLink v-if="$page.props.auth.sunaCanEnterSales || $page.props.auth.sunaEstimateAccess" :href="route(!$page.props.auth.salesReportAccess && $page.props.auth.sunaEstimateAccess ? 'suna.sales.estimates.index' : 'suna.sales.dashboard')" :active="route().current('suna.sales.*')">
                                 <span class="text-indigo-600">営業 Dashboard</span>
                             </ResponsiveNavLink>
                             <ResponsiveNavLink :href="route('user.dashboard')" :active="route().current('user.dashboard')">

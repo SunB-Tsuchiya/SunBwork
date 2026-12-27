@@ -13,6 +13,8 @@ import AdminNavigationTabs from '@/Components/Tabs/AdminNavigationTabs.vue';
 //    並び順は サーバー側（MemberList）で 雇用区分 → 役職 → 氏名。ここでは並べ替えない。
 const props = defineProps({
     routePrefix:     { type: String, required: true },
+    // SuperAdmin の「権限管理」から開いた（タブは AppLayout の SuperAdmin 用を使う）
+    fromSuperAdmin:  { type: Boolean, default: false },
     users:           { type: Array, default: () => [] },
     departments:     { type: Array, default: () => [] },
     assignmentNames: { type: Array, default: () => [] },
@@ -111,7 +113,7 @@ const switchClass = (on) => ['relative inline-flex h-5 w-9 shrink-0 cursor-point
         <template #header>
             <h2 class="text-base font-semibold leading-tight text-gray-800 sm:text-xl">売上レポート利用設定</h2>
         </template>
-        <template #tabs>
+        <template v-if="!fromSuperAdmin" #tabs>
             <AdminNavigationTabs active="sales_report_permissions" />
         </template>
 
@@ -202,7 +204,7 @@ const switchClass = (on) => ['relative inline-flex h-5 w-9 shrink-0 cursor-point
             <div class="mt-6 flex items-center justify-end gap-3">
                 <span v-if="justSaved" class="mr-auto text-sm text-green-600">✓ 保存しました</span>
                 <span v-else-if="dirty" class="mr-auto text-sm text-amber-700">未保存の変更があります（{{ changedCount }}人）</span>
-                <Link :href="route('admin.dashboard')" class="rounded bg-gray-100 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-200">キャンセル</Link>
+                <Link :href="route(fromSuperAdmin ? 'superadmin.dashboard' : 'admin.dashboard')" class="rounded bg-gray-100 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-200">キャンセル</Link>
                 <button type="button" class="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50" :disabled="saving || !dirty" @click="save">
                     {{ saving ? '保存中…' : '保存する' }}
                 </button>

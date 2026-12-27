@@ -947,3 +947,13 @@ class MyNSystemTest extends TestCase
 - view の人はスケジュールボードと見積・精算を見るだけ（金額も見える）。過去の案件・伝票一覧・営業担当管理は不可。
 - 伝票は `ondemand_tickets`（製版の伝票とは別）。営業担当の一覧 `prepress_sales_reps` は製版と共用。
 
+
+---
+
+## サンエー印刷の見積（営業）（2026-12-27 実装）
+
+- **場所:** 営業タブの「見積」（見積もり一覧／見積もり作成／過去の案件）。ルート `suna.sales.estimates.*`（`routes/suna.php`、middleware `suna_estimate`）。
+- **使える人:** SuperAdmin が「権限管理 → サンエー見積 表示設定」で ON にした人（`suna_estimate_members`。所属部署は問わない）。SuperAdmin はサンエー印刷に切り替えていれば使える。
+- **売上分析:** 「権限管理 → サンエー売上分析 表示設定」は、Admin 側の利用メンバー設定と同じ画面・同じデータ。閲覧できるのは今も営業エリアの部署の人だけ。
+- **実績DB:** 接続 `estimates`（`.env` の `ESTIMATES_DB_*`、読み取り専用）。置いていない環境では「未登録」と表示し、エラーにしない。テストは接続名を空にして、実データに触れない。
+- 見積書の画面は `resources/estimates`（呼び出し先は相対パス `api/…`）。処理は `app/Services/SunA/Sales/Estimates`。

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Estimates;
+namespace App\Services\SunA\Sales\Estimates;
 
 // 見積書の1行分の単価を実績から引く。Python版 analysis/quote.py の unit_price / describe / basis と同じ結果にする。
 class PriceLookup

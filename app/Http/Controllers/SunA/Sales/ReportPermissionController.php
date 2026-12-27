@@ -27,7 +27,7 @@ class ReportPermissionController extends Controller
 {
     public function index(Request $request)
     {
-        $companyId = (int) ReportAccess::companyIdFor($request->user());
+        $companyId = $this->companyId($request);
 
         $users = MemberList::sort(
             $this->companyUsers($companyId)->with(['department:id,name', 'positionTitle:id,name,sort_order', 'assignment:id,name'])->get()
@@ -36,6 +36,7 @@ class ReportPermissionController extends Controller
 
         return Inertia::render('SunA/Sales/Permissions', [
             'routePrefix' => Str::before($request->route()->getName(), '.suna.sales.'),
+            'fromSuperAdmin' => $request->routeIs('superadmin.*'),
             'users' => $users->map(function (User $u) use ($permissions) {
                 $p = $permissions->get($u->id);
 
@@ -62,7 +63,7 @@ class ReportPermissionController extends Controller
      */
     public function update(Request $request)
     {
-        $companyId = (int) ReportAccess::companyIdFor($request->user());
+        $companyId = $this->companyId($request);
 
         $items = $request->validate([
             'items' => ['required', 'array'],
@@ -105,6 +106,12 @@ class ReportPermissionController extends Controller
         }
 
         return response()->json(['ok' => true, 'changed' => $changed]);
+    }
+
+    /** SuperAdmin の権限管理から開いたときは、ミドルウェアが決めた会社。それ以外は、いまの会社 */
+    private function companyId(Request $request): int
+    {
+        return (int) ($request->attributes->get('suna_company_id') ?? ReportAccess::companyIdFor($request->user()));
     }
 
     /** 対象のユーザー: いまの会社に所属する全ロール（ゴースト除外は User のグローバルスコープ） */

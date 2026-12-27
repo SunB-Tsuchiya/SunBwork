@@ -18,8 +18,6 @@ function tryRoute(name) {
 const entries = computed(() => [
     { key: 'dashboard', group: null, label: 'ダッシュボード', route: 'superadmin.dashboard', matches: ['superadmin.dashboard'] },
 
-    { key: 'estimates', group: null, label: '見積（移植準備）', route: 'superadmin.estimates.index', matches: ['superadmin.estimates.'] },
-
     { key: 'companies', group: 'people', label: '会社の追加と管理', route: 'superadmin.companies.index', matches: ['superadmin.companies.'] },
     { key: 'company_groups', group: 'people', label: 'グループ会社設定', route: 'super-admin.company-groups.index', matches: ['super-admin.company-groups.'] },
     { key: 'membership', group: 'people', label: '会社・部署設定', route: 'superadmin.membership.edit', matches: ['superadmin.membership.'] },
@@ -35,6 +33,8 @@ const entries = computed(() => [
     { key: 'sales_analysis_permissions', group: 'permissions', label: '売上分析 利用許可設定', route: 'superadmin.sales_analysis_permissions.index', matches: ['superadmin.sales_analysis_permissions.'] },
     { key: 'applicants', group: 'permissions', label: '申請者管理', route: 'admin.applicants.index', matches: ['admin.applicants.'] },
     { key: 'ondemand_access', group: 'permissions', label: 'オンデマンド表示設定', route: 'superadmin.ondemand_access.index', matches: ['superadmin.ondemand_access.'] },
+    { key: 'suna_estimate_access', group: 'permissions', label: 'サンエー見積 表示設定', route: 'superadmin.suna_estimate_access.index', matches: ['superadmin.suna_estimate_access.'] },
+    { key: 'suna_sales_access', group: 'permissions', label: 'サンエー売上分析 表示設定', route: 'superadmin.suna.sales.permissions.index', matches: ['superadmin.suna.sales.'] },
 
     { key: 'ai', group: 'settings', label: 'AI設定', route: 'superadmin.ai.index', matches: ['superadmin.ai.'] },
     { key: 'scripts', group: 'settings', label: 'スクリプト管理', route: 'superadmin.scripts.index', matches: ['superadmin.scripts.'] },

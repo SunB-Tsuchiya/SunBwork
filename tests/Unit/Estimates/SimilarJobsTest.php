@@ -2,9 +2,9 @@
 
 namespace Tests\Unit\Estimates;
 
-use App\Services\Estimates\KeyRules;
-use App\Services\Estimates\PriceHike;
-use App\Services\Estimates\SimilarJobs;
+use App\Services\SunA\Sales\Estimates\KeyRules;
+use App\Services\SunA\Sales\Estimates\PriceHike;
+use App\Services\SunA\Sales\Estimates\SimilarJobs;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 

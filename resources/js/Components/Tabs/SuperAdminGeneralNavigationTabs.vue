@@ -95,7 +95,8 @@ const tabs = computed(() => [
         label: 'デモページ管理',
         condition: typeof route === 'function' && route().has('superadmin.demo_pages.index'),
     },
-    { key: 'estimates', href: tryRoute('superadmin.estimates.index'), label: '見積（移植準備）' },
+    { key: 'suna_estimate_access', href: tryRoute('superadmin.suna_estimate_access.index'), label: 'サンエー見積 表示設定' },
+    { key: 'suna_sales_access', href: tryRoute('superadmin.suna.sales.permissions.index'), label: 'サンエー売上分析 表示設定' },
     { key: 'debug', href: tryRoute('debug.api'), label: 'APIデバッグページ' },
 ].filter(t => t.condition !== false && t.href));
 
@@ -238,12 +239,11 @@ function onMobileSelect(e) {
             >
                 デモページ管理
             </Link>
-            <Link
-                v-if="typeof route === 'function' && route().has('superadmin.estimates.index')"
-                :href="route('superadmin.estimates.index')"
-                :class="tab('estimates')"
-            >
-                見積（移植準備）
+            <Link :href="route('superadmin.suna_estimate_access.index')" :class="tab('suna_estimate_access')">
+                サンエー見積 表示設定
+            </Link>
+            <Link :href="route('superadmin.suna.sales.permissions.index')" :class="tab('suna_sales_access')">
+                サンエー売上分析 表示設定
             </Link>
             <Link
                 :href="route('debug.api')"

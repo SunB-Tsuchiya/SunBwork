@@ -824,32 +824,17 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         // オンデマンドの表示の設定
         Route::get('ondemand-access', [App\Http\Controllers\Ondemand\AccessController::class, 'index'])->name('ondemand_access.index');
 
+        // サンエー印刷の表示設定(見積・売上分析)
+        Route::middleware('suna_superadmin_company')->group(function () {
+            Route::get('suna-estimate-access', [\App\Http\Controllers\SunA\Sales\EstimateMemberController::class, 'index'])->name('suna_estimate_access.index');
+            Route::put('suna-estimate-access', [\App\Http\Controllers\SunA\Sales\EstimateMemberController::class, 'update'])->name('suna_estimate_access.update');
+            Route::get('suna-sales/permissions', [\App\Http\Controllers\SunA\Sales\ReportPermissionController::class, 'index'])->name('suna.sales.permissions.index');
+            Route::put('suna-sales/permissions', [\App\Http\Controllers\SunA\Sales\ReportPermissionController::class, 'update'])->name('suna.sales.permissions.update');
+        });
+
         // 売上分析 利用許可設定（SuperAdmin限定。対象はAdmin/Clerkのみ）
         Route::get('sales-analysis-permissions', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'index'])->name('sales_analysis_permissions.index');
         Route::put('sales-analysis-permissions/{user}', [App\Http\Controllers\SuperAdmin\SalesAnalysisPermissionController::class, 'update'])->name('sales_analysis_permissions.update');
-
-        // 見積(サンエー印刷): 移植準備の仮ページ
-        Route::inertia('estimates', 'SuperAdmin/Estimates/Index')->name('estimates.index');
-        // 見積の画面(見積アプリのHTMLをそのまま使う)と、その問い合わせ先
-        Route::prefix('estimates')->name('estimates.')->controller(\App\Http\Controllers\SuperAdmin\EstimateController::class)->group(function () {
-            Route::get('sheet', 'sheet')->name('sheet');
-            Route::get('{script}', 'script')->whereIn('script', ['chat.js', 'interpret.js'])->name('script');
-            Route::get('api/models', 'models')->name('models');
-            Route::get('api/options', 'options')->name('options');
-            Route::get('api/suggest', 'suggest')->name('suggest');
-            Route::get('api/aliases', 'aliases')->name('aliases');
-            Route::post('api/learn', 'learn')->name('learn');
-            Route::post('api/prices', 'prices')->name('prices');
-            Route::post('api/basis', 'basis')->name('basis');
-            Route::get('api/hikes', 'hikes')->name('hikes');
-            Route::post('api/hikes', 'saveHikes')->name('hikes.save');
-            Route::get('api/saved', 'savedList')->name('saved.index');
-            Route::get('api/saved/{id}', 'savedShow')->name('saved.show');
-            Route::post('api/save', 'save')->name('saved.save');
-            Route::post('api/delete', 'delete')->name('saved.delete');
-            Route::get('api/similar', 'similar')->name('similar');
-            Route::get('api/past/{id}', 'past')->whereNumber('id')->name('past');
-        });
 
         // 会社管理
         Route::resource('companies', App\Http\Controllers\SuperAdmin\CompanyController::class);

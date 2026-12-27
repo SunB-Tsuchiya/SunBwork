@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Services\Estimates;
+namespace App\Services\SunA\Sales\Estimates;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 // 参照する実績の「モデル」(誰の見積の実績か)。一覧は見積用DBの suna_est_models、会社と担当者の名前はSunBwork本体から引く。
@@ -14,12 +15,19 @@ class EstimateModels
      */
     public static function availableTo(?User $user): array
     {
-        if (! $user) {
+        // 実績DBを置いていない環境(本番など)では、モデルなし
+        if (! $user || ! config('database.connections.estimates.database')) {
             return [];
         }
-        $models = DB::connection('estimates')->table('suna_est_models')
-            ->when(! $user->isSuperAdmin(), fn ($q) => $q->where('company_id', $user->company_id))
-            ->orderBy('company_id')->orderBy('id')->get();
+        try {
+            $models = DB::connection('estimates')->table('suna_est_models')
+                ->when(! $user->isSuperAdmin(), fn ($q) => $q->where('company_id', $user->company_id))
+                ->orderBy('company_id')->orderBy('id')->get();
+        } catch (QueryException $e) {
+            report($e);
+
+            return [];
+        }
         $companies = DB::table('companies')->whereIn('id', $models->pluck('company_id'))->pluck('name', 'id');
         $owners = DB::table('users')->whereIn('id', $models->pluck('owner_user_id')->filter())->pluck('name', 'id');
 

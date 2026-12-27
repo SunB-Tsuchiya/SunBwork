@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Services\Estimates\KeyRules;
-use App\Services\Estimates\PriceHistory;
-use App\Services\Estimates\PriceLookup;
-use App\Services\Estimates\SimilarJobs;
+use App\Services\SunA\Sales\Estimates\KeyRules;
+use App\Services\SunA\Sales\Estimates\PriceHistory;
+use App\Services\SunA\Sales\Estimates\PriceLookup;
+use App\Services\SunA\Sales\Estimates\SimilarJobs;
 use Illuminate\Console\Command;
 
 // Python版の結果(標準入力のJSON。1行に1条件)と、PHP版の結果を比べる。件数だけを表示し、金額や品名は出さない。

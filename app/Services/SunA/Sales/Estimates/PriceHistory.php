@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Services\Estimates;
+namespace App\Services\SunA\Sales\Estimates;
 
 use Closure;
 use Illuminate\Support\Facades\DB;

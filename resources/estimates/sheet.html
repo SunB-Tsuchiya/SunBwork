@@ -1129,6 +1129,15 @@ $("#asof").value = model.asof;
 $("#asof").onchange = () => { model.asof = $("#asof").value; lookup(); save(); };
 (async () => {
   await loadModels();
+  const openId = new URLSearchParams(location.search).get("open");   // 一覧の「開く」から
+  if (openId) {
+    history.replaceState(null, "", location.pathname);
+    const res = await (await fetch("api/saved/" + encodeURIComponent(openId))).json();
+    if (res.model) {
+      if (res.ref_model) sessionStorage.setItem("estimateModel", res.ref_model);
+      return openDoc(asDoc(res.model, openId));
+    }
+  }
   opts = await (await fetch("api/options")).json();
   render();
   if (model.draftNote) {   // 下書きの直後: 部数を変えた分を計算し直して、案内を出す

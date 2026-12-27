@@ -6,6 +6,11 @@ const props = defineProps({
     enabled: { type: Boolean, default: false },
     users: { type: Array, default: () => [] },
     departments: { type: Array, default: () => [] },
+    // 全体の ON/OFF(オンデマンドだけ)、保存先、表の見出し
+    hasMaster: { type: Boolean, default: true },
+    saveRoute: { type: String, default: 'ondemand.access.save' },
+    columnLabel: { type: String, default: '見る' },
+    countLabel: { type: String, default: '見られる人' },
 });
 
 const EMPLOYMENT_LABELS = { regular: '正社員', contract: '契約社員', dispatch: '派遣社員', outsource: '業務委託' };
@@ -50,7 +55,7 @@ async function save() {
     saving.value = true;
     errorMessage.value = '';
     try {
-        await axios.put(route('ondemand.access.save'), {
+        await axios.put(route(props.saveRoute), {
             enabled: shown.value,
             items: local.value.map((u) => ({ user_id: u.id, enabled: u.enabled })),
         });
@@ -73,12 +78,14 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
 
 <template>
         <div class="rounded bg-white px-4 py-6 shadow sm:p-6">
-            <p class="text-sm text-gray-500">
-                「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
-                OFF の間は、SuperAdmin だけに表示されます。変更したら、「保存する」を押してください。
-            </p>
+            <slot name="note">
+                <p class="text-sm text-gray-500">
+                    「表示する」を ON にすると、オンデマンド部署と Admin の人が使えます。下の表で ON にした人は、所属に関係なく<strong>見るだけ</strong>できます（スケジュールボードと見積・精算。金額も見えます）。<br>
+                    OFF の間は、SuperAdmin だけに表示されます。変更したら、「保存する」を押してください。
+                </p>
+            </slot>
 
-            <div class="mt-4 flex items-center gap-3 rounded border border-cyan-200 bg-cyan-50 px-4 py-3">
+            <div v-if="hasMaster" class="mt-4 flex items-center gap-3 rounded border border-cyan-200 bg-cyan-50 px-4 py-3">
                 <button type="button" role="switch" :aria-checked="shown" class="relative h-5 w-9 shrink-0 rounded-full transition-colors" :class="shown ? 'bg-cyan-600' : 'bg-gray-300'" @click="shown = !shown; justSaved = false">
                     <span class="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform" :class="shown ? 'translate-x-4' : ''" />
                 </button>
@@ -95,7 +102,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
             </div>
 
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-                <span>見られる人: <strong class="text-gray-800">{{ enabledCount }}</strong> / {{ local.length }}人（表示中: {{ visibleUsers.length }}人）</span>
+                <span>{{ countLabel }}: <strong class="text-gray-800">{{ enabledCount }}</strong> / {{ local.length }}人（表示中: {{ visibleUsers.length }}人）</span>
                 <span class="flex gap-2">
                     <button type="button" class="rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-gray-50" @click="setVisible(true)">表示中をすべて ON</button>
                     <button type="button" class="rounded border border-gray-300 px-2 py-1 text-gray-600 hover:bg-gray-50" @click="setVisible(false)">表示中をすべて OFF</button>
@@ -105,7 +112,7 @@ const chip = (active) => ['rounded-full px-3 py-1 text-xs font-medium transition
             <table class="mt-2 w-full text-sm">
                 <thead>
                     <tr class="border-b text-left text-xs text-gray-500">
-                        <th class="py-1.5 pr-3">名前</th><th class="py-1.5 pr-3">部署</th><th class="py-1.5 pr-3">役職</th><th class="py-1.5 pr-3">区分</th><th class="py-1.5 text-right">見る</th>
+                        <th class="py-1.5 pr-3">名前</th><th class="py-1.5 pr-3">部署</th><th class="py-1.5 pr-3">役職</th><th class="py-1.5 pr-3">区分</th><th class="py-1.5 text-right">{{ columnLabel }}</th>
                     </tr>
                 </thead>
                 <tbody>

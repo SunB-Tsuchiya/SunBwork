@@ -1,17 +1,18 @@
 <?php
 
-namespace App\Http\Controllers\SuperAdmin;
+namespace App\Http\Controllers\SunA\Sales;
 
 use App\Http\Controllers\Controller;
-use App\Services\Estimates\EstimateModels;
-use App\Services\Estimates\KeyRules;
-use App\Services\Estimates\PriceHistory;
-use App\Services\Estimates\PriceHike;
-use App\Services\Estimates\PriceLookup;
-use App\Services\Estimates\SimilarJobs;
+use App\Services\SunA\Sales\Estimates\EstimateModels;
+use App\Services\SunA\Sales\Estimates\KeyRules;
+use App\Services\SunA\Sales\Estimates\PriceHistory;
+use App\Services\SunA\Sales\Estimates\PriceHike;
+use App\Services\SunA\Sales\Estimates\PriceLookup;
+use App\Services\SunA\Sales\Estimates\SimilarJobs;
 use InvalidArgumentException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
 use Normalizer;
 
 // 見積(サンエー印刷)の画面と問い合わせ先。画面は見積アプリ(mitsumori_sa/web)のファイルを写したもの(resources/estimates)。
@@ -21,8 +22,37 @@ class EstimateController extends Controller
 {
     private const NOT_YET = []; // まだ使えず、画面で隠すボタン
 
-    public function sheet()
+    // ---- 一覧の画面 ----
+
+    public function index(Request $request)
     {
+        return Inertia::render('SunA/Sales/Estimates/Index', [
+            'rows' => $this->savedList($request)->getData(true),
+            'ready' => EstimateModels::availableTo($request->user()) !== [],
+        ]);
+    }
+
+    /** 過去の案件(実績DBから、見るだけ) */
+    public function history(Request $request)
+    {
+        $models = EstimateModels::availableTo($request->user());
+        $word = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $rows = $models === [] ? null : DB::connection('estimates')->table('suna_est_estimates')
+            ->whereIn('model_id', array_column($models, 'id'))->where('source', 'import')
+            ->when($word !== '', fn ($q) => $q->where('title', 'like', '%'.addcslashes($word, '%_\\').'%'))
+            ->orderByDesc('estimated_on')->orderByDesc('id')
+            ->select(['id', 'estimated_on', 'title', 'size_label', 'copies', 'color_spec', 'finishing_summary'])
+            ->paginate(50)->withQueryString();
+
+        return Inertia::render('SunA/Sales/Estimates/History', ['rows' => $rows, 'q' => $word]);
+    }
+
+    public function sheet(Request $request)
+    {
+        if (EstimateModels::availableTo($request->user()) === []) {
+            return response('<!doctype html><meta charset="utf-8"><title>見積もり作成</title>'
+                .'<p style="font-family:sans-serif;padding:2rem">単価の実績データが、まだ登録されていません。登録されると、ここで見積もりを作れます。</p>');
+        }
         $head = '<meta name="csrf-token" content="'.e(csrf_token()).'">'
             .'<script>window.ESTIMATE_OFF = '.json_encode(self::NOT_YET).';</script>';
         $html = str_replace('</head>', $head.'</head>', file_get_contents(resource_path('estimates/sheet.html')));

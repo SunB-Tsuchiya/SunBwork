@@ -2,9 +2,9 @@
 
 namespace Tests\Unit\Estimates;
 
-use App\Services\Estimates\KeyRules;
-use App\Services\Estimates\PriceHistory;
-use App\Services\Estimates\PriceLookup;
+use App\Services\SunA\Sales\Estimates\KeyRules;
+use App\Services\SunA\Sales\Estimates\PriceHistory;
+use App\Services\SunA\Sales\Estimates\PriceLookup;
 use PHPUnit\Framework\TestCase;
 
 // DBを使わない。値は架空。

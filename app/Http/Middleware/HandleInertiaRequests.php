@@ -214,6 +214,7 @@ class HandleInertiaRequests extends Middleware
                 'sunaCanEnterSales' => $contextCompany?->company_type === 'general' && \App\Support\SunA\Area::canEnter($request->user(), \App\Support\SunA\Area::SALES),
                 'sunaCanEnterClerk' => $contextCompany?->company_type === 'general' && \App\Support\SunA\Area::canEnterClerk($request->user()),
                 'salesReportAccess' => $contextCompany?->company_type === 'general' && \App\Support\SunA\Sales\ReportAccess::canView($request->user()),
+                'sunaEstimateAccess' => $contextCompany?->company_type === 'general' && \App\Support\SunA\Sales\EstimateAccess::canUse($request->user()),
                 'salesReportCanImport' => $contextCompany?->company_type === 'general' && \App\Support\SunA\Sales\ReportAccess::canImport($request->user()),
                 // Admin 権限（admin ロール時のみ取得、それ以外は null）
                 'adminPermissions' => $request->user()?->isAdmin()

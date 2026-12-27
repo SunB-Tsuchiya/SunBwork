@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Estimates;
 
-use App\Services\Estimates\PriceHistory;
+use App\Services\SunA\Sales\Estimates\PriceHistory;
 use PHPUnit\Framework\TestCase;
 
 // DBを使わない(実績は配列で渡す)。値は架空。

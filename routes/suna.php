@@ -17,6 +17,7 @@ use App\Http\Controllers\SunA\Sales\ClientGroupController;
 use App\Http\Controllers\SunA\Sales\CompareController;
 use App\Http\Controllers\SunA\Sales\DashboardController as SalesDashboardController;
 use App\Http\Controllers\SunA\Sales\DepartmentComparisonController;
+use App\Http\Controllers\SunA\Sales\EstimateController;
 use App\Http\Controllers\SunA\Sales\ImportController;
 use App\Http\Controllers\SunA\Sales\RegistrationStatusController;
 use App\Http\Controllers\SunA\Sales\ReportExportController;
@@ -248,4 +249,32 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::get('calendar/colors', [ClerkCalendarColorController::class, 'index'])->name('calendar.colors.index');
         Route::patch('calendar/colors/{colorKey}', [ClerkCalendarColorController::class, 'update'])->name('calendar.colors.update');
         Route::post('calendar/colors/reorder', [ClerkCalendarColorController::class, 'reorder'])->name('calendar.colors.reorder');
+    });
+
+// 営業の見積。SuperAdmin が許可した人(と SuperAdmin)・サンエー印刷のみ(suna_estimate)。
+// 見積書の画面は別の作り(resources/estimates)で、呼び出し先を相対パス api/… で持つ。sheet と api は同じ階層に置く。
+Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified', 'suna_estimate'])
+    ->prefix('suna/sales/estimates')
+    ->name('suna.sales.estimates.')
+    ->controller(EstimateController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('history', 'history')->name('history');
+        Route::get('sheet', 'sheet')->name('sheet');
+        Route::get('{script}', 'script')->whereIn('script', ['chat.js', 'interpret.js'])->name('script');
+        Route::get('api/models', 'models')->name('models');
+        Route::get('api/options', 'options')->name('options');
+        Route::get('api/suggest', 'suggest')->name('suggest');
+        Route::get('api/aliases', 'aliases')->name('aliases');
+        Route::post('api/learn', 'learn')->name('learn');
+        Route::post('api/prices', 'prices')->name('prices');
+        Route::post('api/basis', 'basis')->name('basis');
+        Route::get('api/hikes', 'hikes')->name('hikes');
+        Route::post('api/hikes', 'saveHikes')->name('hikes.save');
+        Route::get('api/saved', 'savedList')->name('saved.index');
+        Route::get('api/saved/{id}', 'savedShow')->name('saved.show');
+        Route::post('api/save', 'save')->name('saved.save');
+        Route::post('api/delete', 'delete')->name('saved.delete');
+        Route::get('api/similar', 'similar')->name('similar');
+        Route::get('api/past/{id}', 'past')->whereNumber('id')->name('past');
     });
