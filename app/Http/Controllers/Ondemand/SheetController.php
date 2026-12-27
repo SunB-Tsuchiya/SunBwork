@@ -10,6 +10,7 @@ use App\Models\Ondemand\OndemandSettlement;
 use App\Models\Ondemand\OndemandSheet;
 use App\Services\Ondemand\JobCatalog;
 use App\Services\Ondemand\PriceBook;
+use App\Services\Ondemand\PriceMaster;
 use App\Services\Ondemand\SeriesKey;
 use App\Services\Ondemand\Access;
 use Illuminate\Http\Request;
@@ -178,14 +179,22 @@ class SheetController extends Controller
     {
         [$companyId, $input, $names] = $this->priceInput($request, ['rows' => ['required', 'array', 'max:200'], 'rows.*' => ['array']]);
 
-        return response()->json($this->book->lookup($companyId, array_map($this->row(...), array_values($input['rows'])), $names, [], $input['as_of'] ?? null));
+        return response()->json($this->lookup($companyId, array_map($this->row(...), array_values($input['rows'])), $names, $input));
     }
 
     public function basis(Request $request)
     {
         [$companyId, $input, $names] = $this->priceInput($request, ['row' => ['required', 'array']]);
 
-        return response()->json($this->book->lookup($companyId, [$this->row($input['row'])], $names, [], $input['as_of'] ?? null)[0]);
+        return response()->json($this->lookup($companyId, [$this->row($input['row'])], $names, $input)[0]);
+    }
+
+    /** 過去の実績から引いた結果に、確認済みの単価マスターを添える */
+    private function lookup(int $companyId, array $rows, array $names, array $input): array
+    {
+        $found = $this->book->lookup($companyId, $rows, $names, [], $input['as_of'] ?? null);
+
+        return app(PriceMaster::class)->apply($companyId, $rows, $found, $input['client'] ?? null, $input['as_of'] ?? null);
     }
 
     private function priceInput(Request $request, array $rules): array

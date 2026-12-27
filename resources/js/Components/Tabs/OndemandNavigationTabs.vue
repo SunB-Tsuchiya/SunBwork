@@ -6,7 +6,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 const page = usePage();
 const canManage = computed(() => page.props.auth?.user?.ondemandAccess === 'manage');
 // 閲覧だけの人には出さないメニュー
-const MANAGE_ONLY = ['sheet', 'past', 'tickets', 'sales_reps'];
+const MANAGE_ONLY = ['sheet', 'past', 'master', 'tickets', 'sales_reps'];
 const current = computed(() => {
     if (page.component === 'Ondemand/Dashboard') return 'dashboard';
     if (page.component === 'Ondemand/Board') return 'board';
@@ -14,6 +14,7 @@ const current = computed(() => {
     if (page.component.startsWith('Ondemand/Estimates/')) return 'estimate_list';
     if (page.component.startsWith('Ondemand/Tickets/')) return 'tickets';
     if (page.component.startsWith('Ondemand/Yearly/')) return 'yearly';
+    if (page.component.startsWith('Ondemand/Prices/')) return 'master';
     if (page.component.startsWith('Ondemand/SalesReps/')) return 'sales_reps';
     return page.component.startsWith('Ondemand/Settlements/') ? 'settlements' : 'past';
 });
@@ -39,6 +40,7 @@ const entries = computed(() => (activeTop.value === 'schedule' ? [
     { key: 'sheet', label: '見積もり作成', href: route('ondemand.sheet'), newTab: true },
     { key: 'settlements', label: '精算一覧', href: route('ondemand.settlements.index') },
     { key: 'past', label: '過去の案件', href: route('ondemand.clients.index') },
+    { key: 'master', label: '単価マスター', href: route('ondemand.master.index') },
 ]));
 const children = computed(() => entries.value.filter((entry) => canManage.value || !MANAGE_ONLY.includes(entry.key)));
 

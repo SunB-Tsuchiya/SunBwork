@@ -56,6 +56,7 @@
   .addsec { display:block; width:100%; border:1px dashed #94a3b8; background:#f8fafc; cursor:pointer; padding:3px; }
   tr.blockstart td { border-top:2px solid #000; }
   input.manual { color:#1d4ed8; }
+  input.master { color:#047857; font-weight:bold; }
   button.latest { display:block; width:100%; border:0; background:#fef3c7; color:#92400e; font-size:8px; padding:0; cursor:pointer; white-space:nowrap; }
   button.latest[hidden] { display:none; }
   select.d { appearance:none; text-align:center; text-align-last:center; }
@@ -142,6 +143,7 @@
     select { appearance:none; }
     tr.unused td.preset > * { visibility:hidden; }
     input.manual { color:#000; }
+    input.master { color:#000; font-weight:normal; }
     input.missing { background:transparent; }
     input::placeholder { color:transparent; }
     .chain select.empty, .cat select.empty, tr.nocat { display:none !important; }
@@ -182,7 +184,7 @@
 <div class="work">
 <div class="paper" id="paper"></div>
 <div class="hint">
-  区分を選び、項目を選ぶと、続きの欄(機械や斤量・判型・部品名・宛先や仕様)が出て、よく使う単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
+  区分を選び、項目を選ぶと、続きの欄(機械や斤量・判型・部品名・宛先や仕様)が出て、よく使う単価が入ります。数量を入れると金額が出ます(正式な見積ではありません)。<b style="color:#1d4ed8">青い数字</b>は手入力した値で、消すと自動に戻ります。緑の太字は単価マスターの値です。黄色は実績がない行です。単価の欄を押すと、根拠の実績が出ます。<br>
   一覧にないものは「手入力…」を選びます。PDFにするときは、印刷画面の送信先で「PDFに保存」を選び、用紙はA4縦、「ヘッダーとフッター」はオフにしてください。
 </div>
 </div>
@@ -292,9 +294,12 @@ function recalc() {
     c.price.classList.toggle("manual", !!r.manual);
     c.price.classList.toggle("missing", used(c.sec, r) && !has(r.price) && !has(r.over));
     c.price.title = [r.info, r.past].filter(Boolean).join(" / ");
-    const differs = !r.manual && has(r.latest) && num(r.latest) !== num(r.price);
-    c.latest.hidden = !differs;
-    c.latest.textContent = differs ? `直近は${comma(num(r.latest))}` : "";
+    let note = "";
+    if (!r.manual && has(r.master) && has(r.prev) && num(r.prev) !== num(r.master)) note = r.pick === "prev" ? `マスターは${comma(num(r.master))}` : `前回は${comma(num(r.prev))}`;
+    else if (!r.manual && !has(r.master) && has(r.latest) && num(r.latest) !== num(r.price)) note = `直近は${comma(num(r.latest))}`;
+    c.latest.hidden = !note;
+    c.latest.textContent = note;
+    c.price.classList.toggle("master", !r.manual && has(r.master) && r.pick !== "prev");
   }
   // 部数の区切りが変わった行は、単価を引き直す(手で直した単価は変えない)
   let stale = false;
@@ -389,7 +394,8 @@ async function showBasis(input, row) {
   box.replaceChildren(head);
   if (!res) box.append(el("p", "", "この条件(項目・判型・色数)の実績がありません。単価を手入力してください。"));
   else {
-    box.append(el("p", "", `${sourceLabel(res)}でよく使う単価 = ${comma(res.price)}(${res.count}件中${res.matches}件、幅 ${comma(res.min)}〜${comma(res.max)})`));
+    if (res.master) box.append(el("p", "", `${masterLabel(res.master)} = ${comma(res.master.price)}`));
+    if (res.count) box.append(el("p", "", `${sourceLabel(res)}でよく使う単価 = ${comma(res.price)}(${res.count}件中${res.matches}件、幅 ${comma(res.min)}〜${comma(res.max)})`));
     if (res.latest) box.append(el("p", "", `直近の単価は ${comma(res.latest.price)}(${res.latest.date.slice(0, 10)})です。`));
     if (res.ignored_part) box.append(el("p", "", "部品名まで同じ実績がないので、部品名を除いて探しました。"));
     if (res.newer) box.append(el("p", "", `この得意先には、より新しい単価 ${comma(res.newer.price)}(${res.newer.date})があります。`));
@@ -552,6 +558,7 @@ async function showSaved() {
 
 // ---- 単価の引き当て ----
 const SOURCE = { job: "同じ案件", client: "この得意先", all: "全部の得意先" };
+const masterLabel = m => `単価マスター(${m.client ? "この得意先" : "全体"}${m.banded ? "・部数別" : ""}${m.valid_from > "2000-01-01" ? "、" + m.valid_from + "から" : ""})`;
 const sourceLabel = x => `${SOURCE[x.source]}${x.banded ? "の部数が近い実績" : ""}${x.old ? "(2年より前)" : ""}`;
 const keyFor = r => ({ category: OD.categoryOf[r.name] || "", item_name: r.name, part_name: r.part || "", format_size: r.size || "" });
 const requestFor = r => ({ ...keyFor(r), quantity: r.qty ?? "" });
@@ -577,9 +584,17 @@ async function fetchPrices() {
   if (!Array.isArray(res)) { $("#status").textContent = "単価を引けませんでした。ページを読み込み直してください。"; return; }
   targets.forEach(([r, sig, band], k) => {
     const x = res[k];
-    r.sig = sig; r.band = band; delete r.latest;
+    r.sig = sig; r.band = band; delete r.latest; delete r.master; delete r.prev;
     if (!x) { delete r.price; r.info = "実績がありません。単価を手入力してください"; return; }
     r.price = x.price;
+    if (x.master) {   // 確認済みの単価マスターがあれば、それを入れる。行ごとに前回の単価へ切り替えられる
+      r.master = x.master.price;
+      if (has(x.last)) r.prev = x.last;
+      r.price = r.pick === "prev" && has(x.last) ? x.last : x.master.price;
+      r.info = masterLabel(x.master);
+      return;
+    }
+    delete r.pick;
     if (x.latest) r.latest = x.latest.price;
     r.info = `${sourceLabel(x)}でよく使う単価(${x.date.slice(0, 10)}) / ${x.count}件中${x.matches}件、${comma(x.min)}〜${comma(x.max)}`;
   });
@@ -867,7 +882,13 @@ function section(t, sec) {
     amount.onblur = () => recalc();
     if (sec === BLANK) tr.classList.add("nocat");
     const latest = el("button", "latest screen-only"); latest.type = "button";
-    latest.onclick = () => { Object.assign(r, { price: r.latest, manual: true, info: "直近の単価を選択" }); recalc(); };
+    latest.onclick = () => {
+      if (has(r.master)) {   // マスターと前回の切り替え
+        r.pick = r.pick === "prev" ? "master" : "prev";
+        r.price = r.pick === "prev" ? r.prev : r.master;
+      } else Object.assign(r, { price: r.latest, manual: true, info: "直近の単価を選択" });
+      recalc();
+    };
     const priceCell = td(price, "num"); priceCell.append(latest);
     cells.push({ sec, i, row: r, amount, price, latest });
     tr.append(...cellsFor(sec, r), priceCell, td(amount, "num"), td(field(r, "note")));

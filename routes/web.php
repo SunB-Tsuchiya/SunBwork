@@ -1907,6 +1907,15 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
         Route::put('access', [\App\Http\Controllers\Ondemand\AccessController::class, 'save'])->name('access.save');
 
         // スケジュールボード
+        // 単価マスター
+        Route::controller(\App\Http\Controllers\Ondemand\PriceMasterController::class)->prefix('master')->name('master.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('draft', 'draft')->name('draft');
+            Route::post('status', 'status')->name('status');
+            Route::post('raise', 'raise')->name('raise');
+            Route::post('{master}/entries', 'storeEntry')->whereNumber('master')->name('entries.store');
+            Route::delete('{master}/entries/{entry}', 'destroyEntry')->whereNumber(['master', 'entry'])->name('entries.destroy');
+        });
         // 年間予定と可変カレンダー
         Route::controller(\App\Http\Controllers\Ondemand\YearlyController::class)->prefix('yearly')->name('yearly.')->group(function () {
             Route::get('/', 'index')->name('index');

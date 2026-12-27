@@ -101,9 +101,9 @@ async function changeItem(r, name) {
     touch();
     if (!name) return;
     const res = await axios.post(route('ondemand.api.prices'), {
-        client: data.value.client, rows: [{ category: r.category, item_name: r.name, part_name: r.part, format_size: r.size }],
+        client: data.value.client, rows: [{ category: r.category, item_name: r.name, part_name: r.part, format_size: r.size, quantity: r.qty }],
     });
-    if (res.data[0]) r.price = String(res.data[0].price);
+    if (res.data[0]) r.price = String(res.data[0].master?.price ?? res.data[0].price);
 }
 function edit(r, key, value) {
     r[key] = value;

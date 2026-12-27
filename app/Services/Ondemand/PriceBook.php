@@ -48,13 +48,13 @@ class PriceBook
             if ($same === null) {
                 return null;
             }
-            $band = $this->band($row['quantity'] ?? null);
+            $band = self::band($row['quantity'] ?? null);
             $withPart = $same->filter(fn ($c) => (string) $c->part_name === (string) ($row['part_name'] ?? ''));
             $recent = fn ($list) => $list->filter(fn ($c) => (string) $c->plate_date >= $since);
 
             foreach ([[$recent($withPart), false, false], [$recent($same), true, false], [$withPart, false, true], [$same, true, true]] as [$list, $ignoredPart, $old]) {
                 $client = $list->filter(fn ($c) => isset($names[$c->client_name]));
-                $near = fn ($found) => $band === null ? $found->take(0) : $found->filter(fn ($c) => $this->band($c->quantity) === $band);
+                $near = fn ($found) => $band === null ? $found->take(0) : $found->filter(fn ($c) => self::band($c->quantity) === $band);
                 $tiers = [
                     ['job', false, $list->filter(fn ($c) => isset($jobs[$c->source_year.'|'.($c->order_number ?? 'row'.$c->source_row_number)]))],
                     ['client', true, $near($client)],
@@ -103,6 +103,8 @@ class PriceBook
             'ignored_part' => $ignoredPart,
             'latest' => $latest,
             'newer' => $newer,
+            // 「前回」の単価。得意先の実績があればその直近
+            'last' => (float) ($clientLatest ?? $last)->unit_price,
             'count' => $found->count(),
             'matches' => $used->count(),
             'min' => (float) $found->min('unit_price'),
@@ -117,7 +119,7 @@ class PriceBook
         ];
     }
 
-    private function band(mixed $quantity): ?int
+    public static function band(mixed $quantity): ?int
     {
         $value = (float) str_replace(',', '', (string) $quantity);
 
