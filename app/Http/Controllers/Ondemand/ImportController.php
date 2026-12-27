@@ -42,6 +42,7 @@ class ImportController extends Controller
             'importedAt' => $active?->created_at?->timezone('Asia/Tokyo')->format('Y/m/d H:i'),
             // 直前の取り込みより新しいときだけ、取り消せる
             'canUndo' => $active && $previous && $active->id > $previous->id,
+            'examples' => HistoryImporter::NAME_EXAMPLES,
         ]);
     }
 
@@ -58,11 +59,14 @@ class ImportController extends Controller
 
         $token = Str::random(40);
         $dir = self::DIR.'/'.$companyId.'/'.$token;
+        $names = [];
         foreach (array_values($request->file('files')) as $i => $file) {
             $file->storeAs($dir, $i.'.xlsx', 'local');
+            $names[] = basename($file->getClientOriginalName());
         }
+        Storage::disk('local')->put($dir.'/names.json', json_encode($names, JSON_UNESCAPED_UNICODE));
         try {
-            $books = $this->importer->read($this->paths($dir));
+            $files = $this->importer->readPeriods($this->files($dir));
         } catch (SalesWorkbookException $e) {
             Storage::disk('local')->deleteDirectory($dir);
 
@@ -75,42 +79,54 @@ class ImportController extends Controller
             return response()->json(['message' => 'ファイルを読めませんでした。作業明細の xlsx かを確認してください。'], 422);
         }
 
-        $years = [];
-        foreach ($books as $year => $rows) {
-            $current = OndemandHistoryLine::query()->active($companyId)->whereNull('settlement_id')->where('source_year', $year);
+        $excel = fn () => OndemandHistoryLine::query()->active($companyId)->whereNull('settlement_id');
+        $known = $excel()->distinct()->pluck('order_number')->filter();
+        $periods = [];
+        foreach ($files as $file) {
+            $current = $excel()->where('source_year', $file['year']);
+            if ($file['from'] > 1 || $file['to'] < 12) {
+                $current->whereBetween('plate_date', [
+                    sprintf('%04d-%02d-01', $file['year'], $file['from']),
+                    date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $file['year'], $file['to']))),
+                ]);
+            }
             $currentOrders = (clone $current)->distinct()->pluck('order_number')->filter();
-            $fileOrders = collect($rows)->pluck('order_number')->filter()->unique();
-            $settled = OndemandHistoryLine::query()->active($companyId)->whereNotNull('settlement_id')
-                ->whereIn('order_number', $fileOrders->values())->distinct()->count('order_number');
-            $years[] = [
-                'year' => $year,
-                'lines' => count($rows),
+            $fileOrders = collect($file['rows'])->pluck('order_number')->filter()->unique();
+            $periods[] = [
+                'name' => $file['name'],
+                'label' => $this->label($file),
+                'lines' => count($file['rows']),
                 'orders' => $fileOrders->count(),
                 'currentLines' => $current->count(),
                 'currentOrders' => $currentOrders->count(),
-                'newOrders' => $fileOrders->diff($currentOrders)->count(),
+                'newOrders' => $fileOrders->diff($known)->count(),
                 'missingOrders' => $currentOrders->diff($fileOrders)->count(),
-                'settled' => $settled,
+                'settled' => OndemandHistoryLine::query()->active($companyId)->whereNotNull('settlement_id')
+                    ->whereIn('order_number', $fileOrders->values())->distinct()->count('order_number'),
             ];
         }
 
-        return response()->json(['token' => $token, 'years' => $years]);
+        return response()->json(['token' => $token, 'periods' => $periods]);
     }
 
-    /** 確認した内容で取り込む。ファイルにない年はそのまま残す */
+    /** 確認した内容で取り込む。ファイル名の期間の外は、そのまま残す */
     public function store(Request $request)
     {
         $companyId = $this->ondemandCompanyId($request->user());
         $data = $request->validate(['token' => ['required', 'string', 'regex:/^[A-Za-z0-9]{40}$/']]);
         $this->allowLargeWork();
         $dir = self::DIR.'/'.$companyId.'/'.$data['token'];
-        $paths = $this->paths($dir);
-        if (! $paths) {
+        $uploaded = $this->files($dir);
+        if (! $uploaded) {
             return response()->json(['message' => '時間がたったため、もう一度ファイルを選んでください。'], 422);
         }
         try {
-            $books = $this->importer->read($paths);
-            $this->importer->replace($companyId, $books, true);
+            $files = $this->importer->readPeriods($uploaded);
+            $books = [];
+            foreach ($files as $file) {
+                $books[$file['year']] = array_merge($books[$file['year']] ?? [], $file['rows']);
+            }
+            $this->importer->replace($companyId, $books, $files);
         } catch (\Throwable $e) {
             report(new \RuntimeException('ondemand import failed: '.class_basename($e).' '.$e->getCode()));
 
@@ -146,12 +162,30 @@ class ImportController extends Controller
         return [$all->firstWhere('is_active', true), $all->firstWhere('is_active', false)];
     }
 
-    private function paths(string $dir): array
+    /** @return array<int, array{path: string, name: string}> 一時保存したファイルと、元のファイル名 */
+    private function files(string $dir): array
     {
-        $files = Storage::disk('local')->files($dir);
-        natsort($files);
+        $disk = Storage::disk('local');
+        $names = json_decode((string) $disk->get($dir.'/names.json'), true) ?: [];
+        $files = [];
+        foreach ($names as $i => $name) {
+            if ($disk->exists($dir.'/'.$i.'.xlsx')) {
+                $files[] = ['path' => $disk->path($dir.'/'.$i.'.xlsx'), 'name' => $name];
+            }
+        }
 
-        return array_values(array_map(fn ($f) => Storage::disk('local')->path($f), $files));
+        return $files;
+    }
+
+    private function label(array $period): string
+    {
+        $months = match (true) {
+            $period['from'] === 1 && $period['to'] === 12 => '(1年分)',
+            $period['from'] === $period['to'] => $period['from'].'月',
+            default => $period['from'].'〜'.$period['to'].'月',
+        };
+
+        return $period['year'].'年'.$months;
     }
 
     private function allowLargeWork(): void

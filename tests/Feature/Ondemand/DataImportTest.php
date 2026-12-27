@@ -45,7 +45,7 @@ class DataImportTest extends TestCase
         $this->assertSame(['A-1', 'A-2', 'B-1'], $this->orders());
 
         $preview = $this->actingAs($this->user)->post(route('ondemand.import.preview'), ['files' => [$this->workbook(2026, ['B-2', 'B-3'])]], ['Accept' => 'application/json'])->assertOk();
-        $this->assertSame([1, 2, 2, 1], [$preview->json('years.0.currentOrders'), $preview->json('years.0.orders'), $preview->json('years.0.newOrders'), $preview->json('years.0.missingOrders')]);
+        $this->assertSame([1, 2, 2, 1], [$preview->json('periods.0.currentOrders'), $preview->json('periods.0.orders'), $preview->json('periods.0.newOrders'), $preview->json('periods.0.missingOrders')]);
         $this->assertSame(['A-1', 'A-2', 'B-1'], $this->orders()); // 確認だけでは変わらない
         $this->actingAs($this->user)->postJson(route('ondemand.import.store'), ['token' => $preview->json('token')])->assertOk();
         $this->assertSame(['A-1', 'A-2', 'B-2', 'B-3'], $this->orders());
@@ -97,6 +97,34 @@ class DataImportTest extends TestCase
         $this->actingAs($this->user('other'))->get(route('ondemand.import.index'))->assertForbidden();
     }
 
+    public function test_月や複数月のファイルは_その期間だけを入れ替える(): void
+    {
+        $file = fn (string $name, array $orders, array $months) => $this->workbook(2026, $orders, 'ｵﾝﾃﾞﾏﾝﾄﾞ', $name, $months);
+        $send = function (array $files) {
+            $preview = $this->actingAs($this->user)->post(route('ondemand.import.preview'), ['files' => $files], ['Accept' => 'application/json']);
+            if ($preview->status() === 200) {
+                $this->actingAs($this->user)->postJson(route('ondemand.import.store'), ['token' => $preview->json('token')])->assertOk();
+            }
+
+            return $preview;
+        };
+        $send([$file('オンデマンド_2026年.xlsx', ['M1', 'M4', 'M8'], [1, 4, 8])])->assertOk();
+
+        // 1か月分: 8月だけが入れ替わる
+        $send([$file('オンデマンド_2026年08月.xlsx', ['N8'], [8])])->assertOk()->assertJsonPath('periods.0.label', '2026年8月')->assertJsonPath('periods.0.missingOrders', 1);
+        $this->assertSame(['M1', 'M4', 'N8'], $this->orders());
+        // 複数月と別の月を一緒に。別の月に移った受注(M1)は二重にならない
+        $send([$file('オンデマンド_2026年04-06月.xlsx', ['M1', 'M5'], [4, 5]), $file('オンデマンド_2026年09月.xlsx', ['N9'], [9])])->assertOk();
+        $this->assertSame(['M1', 'M5', 'N8', 'N9'], $this->orders());
+        $this->assertSame(1, OndemandHistoryLine::query()->active($this->company->id)->where('order_number', 'M1')->count());
+
+        // 決まりと違う名前・期間の外の行・重なる期間は取り込まない
+        $send([$file('8月分.xlsx', ['X'], [8])])->assertStatus(422);
+        $send([$file('オンデマンド_2026年07月.xlsx', ['X'], [8])])->assertStatus(422);
+        $send([$file('オンデマンド_2026年07-08月.xlsx', ['X'], [7]), $file('オンデマンド_2026年08月.xlsx', ['Y'], [8])])->assertStatus(422);
+        $this->assertSame(['M1', 'M5', 'N8', 'N9'], $this->orders());
+    }
+
     /** 画面と同じ順で取り込む */
     private function import(array $years): void
     {
@@ -113,21 +141,22 @@ class DataImportTest extends TestCase
         return OndemandHistoryLine::query()->active($this->company->id)->distinct()->orderBy('order_number')->pluck('order_number')->all();
     }
 
-    private function workbook(int $year, array $orders, string $department = 'ｵﾝﾃﾞﾏﾝﾄﾞ'): UploadedFile
+    private function workbook(int $year, array $orders, string $department = 'ｵﾝﾃﾞﾏﾝﾄﾞ', ?string $name = null, array $months = []): UploadedFile
     {
         $book = new Spreadsheet;
         $rows = [
             ["サン・ブレーン作業明細　{$year}年01月-12月 ({$department})　明細 ({$department})"],
             ['受注No', '得意先名', '品名', '部品名', '分類', '項目', '進行', '備考', '判型', '色数', '台数', '単価', '金額', '受注金額', 'SB下版日'],
         ];
-        foreach ($orders as $order) {
-            $rows[] = [$order, '架空商事', '架空冊子', '', '架空分類', '架空項目', '', '', 'A4', 4, 100, 20, 2000, 2000, "{$year}/02/01"];
+        foreach ($orders as $i => $order) {
+            $month = sprintf('%02d', $months[$i] ?? 2);
+            $rows[] = [$order, '架空商事', '架空冊子', '', '架空分類', '架空項目', '', '', 'A4', 4, 100, 20, 2000, 2000, "{$year}/{$month}/01"];
         }
         $book->getActiveSheet()->fromArray($rows, null, 'A1');
         $path = tempnam(sys_get_temp_dir(), 'od').'.xlsx';
         (new Xlsx($book))->save($path);
 
-        return new UploadedFile($path, "{$year}.xlsx", null, null, true);
+        return new UploadedFile($path, $name ?? "オンデマンド_{$year}年.xlsx", null, null, true);
     }
 
     private function user(string $departmentCode): User
