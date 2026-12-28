@@ -5,6 +5,7 @@ namespace App\Services\Ondemand;
 use App\Models\Ondemand\OndemandHistoryLine;
 use App\Models\Ondemand\OndemandPriceEntry;
 use App\Models\Ondemand\OndemandPriceMaster;
+use App\Models\Ondemand\OndemandPriceSetting;
 use App\Models\Ondemand\OndemandSettlement;
 use Carbon\CarbonImmutable;
 
@@ -149,6 +150,33 @@ class PriceMaster
         }
 
         return $created;
+    }
+
+    /**
+     * 用紙の項目ごとの、直近の実績でよく使う単価(得意先と部数は分けない)。
+     *
+     * @return array<string, array{price: float, count: int}> 項目のハッシュ => 単価と件数
+     */
+    public function recentPaper(int $companyId, int $months, CarbonImmutable $today): array
+    {
+        $lines = OndemandHistoryLine::query()->active($companyId)->priceable()
+            ->whereNotNull('item_name')->where('category', 'like', '%用紙%')
+            ->whereBetween('plate_date', [$today->subMonthsNoOverflow($months)->format('Y-m-d'), $today->format('Y-m-d')])
+            ->orderByDesc('plate_date')->orderByDesc('id')->toBase()
+            ->get(['category', 'item_name', 'format_size', 'unit_price']);
+
+        $works = [];
+        foreach ($lines as $l) {
+            if (OndemandPriceSetting::isPaper($l->category)) {
+                $works[self::workHash($l->category, $l->item_name, $l->format_size)][] = ['price' => number_format((float) $l->unit_price, 4, '.', '')];
+            }
+        }
+
+        return array_map(function (array $rows) {
+            [$price] = $this->mode($rows);
+
+            return ['price' => (float) $price, 'count' => count($rows)];
+        }, $works);
     }
 
     /**

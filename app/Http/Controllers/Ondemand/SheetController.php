@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
 use App\Models\Department;
 use App\Models\Ondemand\OndemandHistoryLine;
+use App\Models\Ondemand\OndemandPriceSetting;
 use App\Models\Ondemand\OndemandSettlement;
 use App\Models\Ondemand\OndemandSheet;
 use App\Services\Ondemand\JobCatalog;
@@ -57,7 +58,7 @@ class SheetController extends Controller
         $companyId = $this->ondemandViewCompanyId($request->user());
         $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR;
         $head = '<meta name="csrf-token" content="'.e(csrf_token()).'">'
-            .'<script>window.OD = '.json_encode($this->options($companyId) + ['person' => $request->user()->name], $flags).';</script>';
+            .'<script>window.OD = '.json_encode($this->options($companyId) + ['person' => $request->user()->name, 'paperMonths' => OndemandPriceSetting::paperMonths($companyId)], $flags).';</script>';
         $html = str_replace('</head>', $head.'</head>', file_get_contents(resource_path('ondemand/sheet.html')));
         if (Access::level($request->user()) !== Access::MANAGE) {
             $html = $this->readonly($html);

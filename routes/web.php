@@ -1919,6 +1919,7 @@ Route::middleware(['auth:sanctum', config('jetstream.auth_session'), 'verified',
             Route::get('/', 'index')->name('index');
             Route::post('draft', 'draft')->name('draft');
             Route::post('status', 'status')->name('status');
+            Route::post('paper-months', 'paperMonths')->name('paper_months');
             Route::post('raise', 'raise')->name('raise');
             Route::post('{master}/entries', 'storeEntry')->whereNumber('master')->name('entries.store');
             Route::delete('{master}/entries/{entry}', 'destroyEntry')->whereNumber(['master', 'entry'])->name('entries.destroy');

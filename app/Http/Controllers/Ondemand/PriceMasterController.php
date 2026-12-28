@@ -7,6 +7,7 @@ use App\Http\Controllers\Ondemand\Concerns\AuthorizesOndemand;
 use App\Models\Ondemand\OndemandHistoryLine;
 use App\Models\Ondemand\OndemandPriceEntry;
 use App\Models\Ondemand\OndemandPriceMaster;
+use App\Models\Ondemand\OndemandPriceSetting;
 use App\Services\Ondemand\PriceMaster;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -34,11 +35,14 @@ class PriceMasterController extends Controller
         }
         $masters = $masters->sortBy(fn ($m) => [...($positions[$m->item_name] ?? $last), $sizeRank[$m->item_name.'|'.$m->format_size] ?? PHP_INT_MAX])->values();
         $mismatches = $this->prices->mismatches($companyId, $masters, $this->today());
+        $months = OndemandPriceSetting::paperMonths($companyId);
+        $recent = $this->prices->recentPaper($companyId, $months, $this->today());
 
         return inertia('Ondemand/Prices/Index', [
             'items' => $masters->map(fn ($m) => [
                 'id' => $m->id, 'category' => $options['sections'][$positions[$m->item_name][0] ?? -1]['label'] ?? 'その他', 'item' => $m->item_name, 'size' => $m->format_size,
                 'status' => $m->status, 'steady' => $m->steady, 'lines' => $m->line_count,
+                'paper' => OndemandPriceSetting::isPaper($m->category), 'recent' => $recent[$m->work_hash] ?? null,
                 'mismatches' => array_slice($mismatches[$m->id] ?? [], 0, 5),
                 'mismatchCount' => count($mismatches[$m->id] ?? []),
                 'entries' => $m->entries->sortByDesc(fn ($e) => substr((string) $e->valid_from, 0, 10))->values()->map(fn ($e) => [
@@ -49,6 +53,8 @@ class PriceMasterController extends Controller
             'clients' => OndemandHistoryLine::query()->active($companyId)->toBase()->whereNotNull('client_name')
                 ->distinct()->orderBy('client_name')->pluck('client_name'),
             'today' => $this->today()->format('Y-m-d'),
+            'paperMonths' => $months,
+            'paperChoices' => OndemandPriceSetting::PAPER_MONTHS,
             'fromStart' => PriceMaster::FROM_START,
         ]);
     }
@@ -90,6 +96,16 @@ class PriceMasterController extends Controller
         $count = $this->prices->draft($companyId, $request->user()->id, $this->today());
 
         return back()->with('success', $count ? $count.'項目の下書きを作りました。内容を確認してください。' : '新しく作る項目はありませんでした。');
+    }
+
+    /** 用紙の単価が参照する月数を変える */
+    public function paperMonths(Request $request)
+    {
+        $companyId = $this->ondemandCompanyId($request->user());
+        $data = $request->validate(['months' => ['required', 'integer', Rule::in(OndemandPriceSetting::PAPER_MONTHS)]]);
+        OndemandPriceSetting::updateOrCreate(['company_id' => $companyId], ['paper_months' => (int) $data['months'], 'updated_by' => $request->user()->id]);
+
+        return back();
     }
 
     public function status(Request $request)

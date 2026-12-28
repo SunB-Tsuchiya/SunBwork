@@ -13,6 +13,8 @@ const props = defineProps({
     clients: { type: Array, default: () => [] },
     today: { type: String, required: true },
     fromStart: { type: String, required: true },
+    paperMonths: { type: Number, required: true },
+    paperChoices: { type: Array, required: true },
 });
 
 const BANDS = ['1部', '2〜10部', '11〜50部', '51〜100部', '101〜500部', '501〜1,000部', '1,001部以上'];
@@ -83,6 +85,11 @@ function setStatus(ids, value) {
     router.post(route('ondemand.master.status'), { ids, status: value }, { ...options, onSuccess: () => (selected.value = new Set()) });
 }
 
+// ---- 用紙の単価が参照する期間 ----
+const period = (months) => (months === 12 ? '1年' : `${months}か月`);
+const setPaperMonths = (months) => months !== props.paperMonths && !busy.value && router.post(route('ondemand.master.paper_months'), { months }, options);
+const differs = (r) => r.item.recent && r.price !== undefined && Math.abs(r.item.recent.price - r.price) >= 0.005;
+
 // ---- 1項目の編集 ----
 const opened = computed(() => props.items.find((i) => i.id === openId.value) ?? null);
 const form = reactive({ kind: 'all', band: 1, client: '', price: '', from: '' });
@@ -148,6 +155,11 @@ const button = 'rounded-lg border border-cyan-300 px-3 py-1.5 text-sm font-semib
         <div class="space-y-3">
             <div class="space-y-2 rounded-lg bg-white p-3 shadow">
                 <p class="text-sm text-gray-600">見積で使うのは<strong>「確認済み」</strong>の項目だけです。未確認の項目は、過去によく使う単価が入ります。行を押すと単価を直せます。</p>
+                <div class="flex flex-wrap items-center gap-2 rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <span class="font-semibold">用紙の単価が参照する期間</span>
+                    <button v-for="m in paperChoices" :key="m" type="button" :disabled="busy" :class="chip(paperMonths === m)" :aria-pressed="paperMonths === m" @click="setPaperMonths(m)">{{ period(m) }}</button>
+                    <span class="text-xs">※ 用紙の単価は、直近{{ period(paperMonths) }}のデータを参照しています。確認済みのマスターの値は、自動では変わりません。</span>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <select v-model="category" class="rounded border-gray-300 py-1.5 text-sm">
                         <option value="">すべての区分</option>
@@ -189,7 +201,12 @@ const button = 'rounded-lg border border-cyan-300 px-3 py-1.5 text-sm font-semib
                             <td class="whitespace-nowrap px-3 py-2 text-gray-600">{{ shortCategory(r.item.category) }}</td>
                             <td class="px-3 py-2">{{ r.item.item }}</td>
                             <td class="whitespace-nowrap px-3 py-2">{{ r.item.size }}</td>
-                            <td class="whitespace-nowrap px-3 py-2 text-right font-semibold">{{ r.price === undefined ? '—' : `${num(r.price)}円` }}</td>
+                            <td class="whitespace-nowrap px-3 py-2 text-right font-semibold">
+                                {{ r.price === undefined ? '—' : `${num(r.price)}円` }}
+                                <span v-if="r.item.paper" class="block text-xs font-normal" :class="differs(r) ? 'rounded bg-amber-100 px-1 text-amber-900' : 'text-gray-500'">
+                                    {{ r.item.recent ? `直近${period(paperMonths)}：${num(r.item.recent.price)}円（${r.item.recent.count}件）` : `${period(paperMonths)}の実績なし` }}
+                                </span>
+                            </td>
                             <td class="whitespace-nowrap px-3 py-2 text-xs text-gray-600">
                                 <span v-if="r.bands" class="mr-2">部数 {{ r.bands }}</span><span v-if="r.clients">得意先 {{ r.clients }}</span>
                             </td>
@@ -222,6 +239,10 @@ const button = 'rounded-lg border border-cyan-300 px-3 py-1.5 text-sm font-semib
                     <div class="flex flex-wrap gap-2">
                         <button v-for="(s, k) in STATUS" :key="k" type="button" :disabled="busy" :class="chip(opened.status === k)" @click="setStatus([opened.id], k)">{{ s.label }}</button>
                     </div>
+
+                    <p v-if="opened.paper" class="rounded bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                        {{ opened.recent ? `直近${period(paperMonths)}の実績でよく使う単価は ${num(opened.recent.price)}円（${opened.recent.count}件）です。` : `直近${period(paperMonths)}の実績はありません。` }}
+                    </p>
 
                     <table class="w-full text-sm">
                         <thead class="text-left text-xs text-gray-500"><tr><th class="py-1">対象</th><th class="py-1 text-right">単価</th><th class="py-1 pl-3">適用開始</th><th /></tr></thead>

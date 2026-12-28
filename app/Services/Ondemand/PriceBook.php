@@ -3,12 +3,14 @@
 namespace App\Services\Ondemand;
 
 use App\Models\Ondemand\OndemandHistoryLine;
+use App\Models\Ondemand\OndemandPriceSetting;
 use Carbon\CarbonImmutable;
 
 /**
  * 作業の内容に合う単価を、過去の実績から引く。直近2年でよく使う単価(同じ数なら新しい方)。
  * 同じ案件 → 得意先の部数が近いもの → 得意先 → 全体の部数が近いもの → 全体 の順。
  * 部品名まで一致するものがなければ部品名を除き、直近2年になければ全部の期間から探す。
+ * 用紙だけは、設定した月数(初めは6か月)の実績を先に使い、なければ直近2年、全部の期間の順に探す。
  */
 class PriceBook
 {
@@ -39,20 +41,30 @@ class PriceBook
 
         $names = array_flip($clientNames);
         $jobs = array_flip($jobKeys);
-        $since = ($asOf ? CarbonImmutable::parse($asOf) : CarbonImmutable::now('Asia/Tokyo'))->subYears(self::YEARS)->format('Y-m-d');
+        $base = $asOf ? CarbonImmutable::parse($asOf) : CarbonImmutable::now('Asia/Tokyo');
+        $since = $base->subYears(self::YEARS)->format('Y-m-d');
+        $months = OndemandPriceSetting::paperMonths($companyId);
+        $paperSince = $base->subMonthsNoOverflow($months)->format('Y-m-d');
         // 行ごとに全件をなめないよう、部品名を除いたキーで分けておく
         $byWork = $candidates->groupBy(fn ($c) => $this->workKey((array) $c));
 
-        return array_map(function (array $row) use ($byWork, $names, $jobs, $since) {
+        return array_map(function (array $row) use ($byWork, $names, $jobs, $since, $months, $paperSince) {
             $same = $byWork->get($this->workKey($row));
             if ($same === null) {
                 return null;
             }
             $band = self::band($row['quantity'] ?? null);
             $withPart = $same->filter(fn ($c) => (string) $c->part_name === (string) ($row['part_name'] ?? ''));
-            $recent = fn ($list) => $list->filter(fn ($c) => (string) $c->plate_date >= $since);
+            $from = fn ($list, string $date) => $list->filter(fn ($c) => (string) $c->plate_date >= $date);
+            $paper = OndemandPriceSetting::isPaper($row['category'] ?? '');
 
-            foreach ([[$recent($withPart), false, false], [$recent($same), true, false], [$withPart, false, true], [$same, true, true]] as [$list, $ignoredPart, $old]) {
+            // [候補, 部品名を除いたか, 参照する期間より前か]
+            $steps = $paper
+                ? [[$from($withPart, $paperSince), false, false], [$from($same, $paperSince), true, false], [$from($withPart, $since), false, true], [$from($same, $since), true, true]]
+                : [[$from($withPart, $since), false, false], [$from($same, $since), true, false]];
+            array_push($steps, [$withPart, false, true], [$same, true, true]);
+
+            foreach ($steps as [$list, $ignoredPart, $old]) {
                 $client = $list->filter(fn ($c) => isset($names[$c->client_name]));
                 $near = fn ($found) => $band === null ? $found->take(0) : $found->filter(fn ($c) => self::band($c->quantity) === $band);
                 $tiers = [
@@ -64,7 +76,7 @@ class PriceBook
                 ];
                 foreach ($tiers as [$source, $banded, $found]) {
                     if ($found->isNotEmpty()) {
-                        return $this->result($source, $found, $client->first(), $ignoredPart) + ['banded' => $banded, 'old' => $old];
+                        return $this->result($source, $found, $client->first(), $ignoredPart) + ['banded' => $banded, 'old' => $old, 'paper_months' => $paper ? $months : null];
                     }
                 }
             }
