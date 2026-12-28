@@ -18,8 +18,10 @@ class YearlySchedule
     /** 同じ案件・同じ時期の表記で、この日数以内の受注は追加注文とみなして1件にする */
     private const SAME_DAYS = 14;
 
-    /** 可変(宛名)作業が出る案件の品名 */
+    /** 明細がまだ無い伝票は品名で見分ける。受験票でも発送だけのものは可変ではない */
     private const VARIABLE_WORD = '受験票';
+
+    private const SHIPPING_WORD = '発送';
 
     public function __construct(private PastSearch $past) {}
 
@@ -81,6 +83,7 @@ class YearlySchedule
         $found = [];
         foreach ([1, 2] as $lag) {
             $last = [];
+            $kept = [];
             foreach ($orders as $order) {
                 if (! str_starts_with($order[1], ($year - $lag).'-')) {
                     continue;
@@ -92,12 +95,17 @@ class YearlySchedule
                 $expected = $date->addYearsNoOverflow($lag)->format('Y-m-d');
                 $slot = $order[3];
                 if (isset($last[$slot]) && $this->days($last[$slot], $order[1]) <= self::SAME_DAYS) {
+                    // まとめた受注のどれかが可変なら、予定も可変にする
+                    if (isset($kept[$slot])) {
+                        $found[$kept[$slot]]['order'][5] ??= $order[5];
+                    }
                     continue;
                 }
                 if ($lag === 2 && array_filter($found, fn ($f) => $f['order'][3] === $slot && $this->days($f['date'], $expected) <= self::NEAR_DAYS)) {
                     continue;
                 }
                 $last[$slot] = $order[1];
+                $kept[$slot] = count($found);
                 $before = $date->subYearNoOverflow()->format('Y-m-d');
                 $found[] = [
                     'order' => $order,
@@ -150,7 +158,7 @@ class YearlySchedule
                 $row['state'] = 'board';
                 $row['ticket'] = $ticket->id;
                 $row['on'] = $dateOf($ticket) ?: $row['on'];
-                $row['variable'] = $row['variable'] || str_contains($ticket->title, self::VARIABLE_WORD);
+                $row['variable'] = $row['variable'] || $this->isVariableTitle($ticket->title);
             } elseif ($mark?->status === OndemandForecastMark::SKIPPED && $row['state'] === 'open') {
                 $row['state'] = 'skip';
             }
@@ -160,12 +168,17 @@ class YearlySchedule
 
         foreach ($tickets as $ticket) {
             if (! isset($consumed[$ticket->id]) && $ticket->status !== OndemandTicket::STATUS_DELETED
-                && str_contains($ticket->title, self::VARIABLE_WORD) && str_starts_with($dateOf($ticket), $year.'-')) {
+                && $this->isVariableTitle($ticket->title) && str_starts_with($dateOf($ticket), $year.'-')) {
                 $extras[] = ['kind' => 'ticket', 'client' => (string) $ticket->client_name, 'title' => $ticket->title, 'date' => $dateOf($ticket), 'ticket' => $ticket->id];
             }
         }
 
         return $extras;
+    }
+
+    private function isVariableTitle(string $title): bool
+    {
+        return str_contains($title, self::VARIABLE_WORD) && ! str_contains($title, self::SHIPPING_WORD);
     }
 
     private function nearest(array $actuals, string $date, array $used): ?int

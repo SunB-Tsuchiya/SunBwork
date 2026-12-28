@@ -41,8 +41,8 @@ class YearlyScheduleTest extends TestCase
             'company_id' => $this->company->id, 'year_from' => 2025, 'year_to' => 2026,
             'file_count' => 2, 'line_count' => 4, 'is_active' => true,
         ])->id;
-        $this->line('2025-02-10', '架空入試 2025年度 受験票', 1000);
-        $this->line('2026-02-12', '架空入試 2026年度 受験票', 1200);
+        $this->line('2025-02-10', '架空入試 2025年度 受験票', 1000, 'バリアブル処理');
+        $this->line('2026-02-12', '架空入試 2026年度 受験票', 1200, 'バリアブル処理');
         $this->line('2026-05-01', '架空パンフ', 500);
         $this->line('2026-12-01', '架空だより', 100);
     }
@@ -60,6 +60,18 @@ class YearlyScheduleTest extends TestCase
         $exam = $rows['架空入試 2027年度 受験票'];
         $this->assertSame(['2027-02-12', true, true, 'open'], [$exam['date'], $exam['yearly'], $exam['variable'], $exam['state']]);
         $this->assertSame([false, false], [$rows['架空パンフ']['yearly'], $rows['架空パンフ']['variable']]);
+    }
+
+    public function test_受験票の発送だけのものは可変にしない(): void
+    {
+        $this->line('2026-03-01', '架空入試 受験票発送', 300, '発送（宅急便）');
+        OndemandTicket::create(['company_id' => $this->company->id, 'title' => '架空模試 受験票発送', 'delivery_date' => '2027-06-01', 'status' => 'scheduled']);
+        OndemandTicket::create(['company_id' => $this->company->id, 'title' => '架空模試 受験票', 'delivery_date' => '2027-06-02', 'status' => 'scheduled']);
+
+        $result = app(YearlySchedule::class)->build($this->company->id, 2027, CarbonImmutable::today());
+
+        $this->assertFalse(collect($result['rows'])->firstWhere('title', '架空入試 受験票発送')['variable']);
+        $this->assertSame(['架空模試 受験票'], array_column($result['extras'], 'title'));
     }
 
     public function test_ボードに入れると二重に登録されず_受注番号で予定の印が消える(): void
@@ -111,13 +123,13 @@ class YearlyScheduleTest extends TestCase
         $this->actingAs($this->user('prepress'))->get(route('ondemand.yearly.index'))->assertForbidden();
     }
 
-    private function line(string $date, string $product, int $amount): void
+    private function line(string $date, string $product, int $amount, string $item = '架空品目'): void
     {
         $this->rowNumber++;
         OndemandHistoryLine::create([
             'import_id' => $this->importId, 'company_id' => $this->company->id, 'source_year' => (int) substr($date, 0, 4),
             'source_row_number' => $this->rowNumber, 'order_number' => 'D-'.$this->rowNumber, 'client_name' => '架空商事',
-            'product_name' => $product, 'item_name' => '架空品目', 'line_amount' => $amount, 'order_amount' => $amount, 'plate_date' => $date,
+            'product_name' => $product, 'item_name' => $item, 'line_amount' => $amount, 'order_amount' => $amount, 'plate_date' => $date,
         ]);
     }
 

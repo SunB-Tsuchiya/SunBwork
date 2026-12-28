@@ -44,7 +44,8 @@ class PastSearch
 
     /**
      * 過去の受注を案件にまとめる。案件のキーは「得意先|案件」、
-     * 受注は古い順で [明細ID, 日付, 金額, 時期の表記, 品名, 受験票を含む品名(なければ null)]。
+     * 受注は古い順で [明細ID, 日付, 金額, 時期の表記, 品名, 可変の受験票の品名(なければ null)]。
+     * 可変の受験票 = 品名に受験票があり、明細にバリアブルの作業がある受注(発送だけの受注は含めない)。
      */
     public function collect(int $companyId): array
     {
@@ -65,7 +66,8 @@ class PastSearch
         $orders = OndemandHistoryLine::query()->active($companyId)->toBase()
             ->selectRaw('source_year, '.self::ORDER_KEY.' as order_key, SUM(line_amount) as total, MAX(plate_date) as date, '
                 .'MAX(client_name) as client_name, MAX(product_name) as product, MIN(id) as ref, '
-                ."MAX(CASE WHEN product_name LIKE '%受験票%' THEN product_name END) as variable_product")
+                ."MAX(CASE WHEN product_name LIKE '%受験票%' THEN product_name END) as exam_product, "
+                ."MAX(CASE WHEN item_name LIKE '%バリアブル%' THEN 1 ELSE 0 END) as has_variable")
             ->groupBy('source_year', 'order_key')
             ->havingRaw('SUM(line_amount) > 0')
             ->orderBy('date')->orderBy('ref')
@@ -88,7 +90,7 @@ class PastSearch
             $jobs[$key] ??= ['c' => $clients[$client]['index'], 'id' => $job, 'name' => $product, 'items' => [], 'orders' => []];
             $jobs[$key]['name'] = $product;
             $jobs[$key]['items'] += array_flip($orderItems[$row->source_year.'|'.$row->order_key] ?? []);
-            $jobs[$key]['orders'][] = [(int) $row->ref, $date, (float) $row->total, SeriesKey::slot($product), $product, $row->variable_product];
+            $jobs[$key]['orders'][] = [(int) $row->ref, $date, (float) $row->total, SeriesKey::slot($product), $product, $row->has_variable ? $row->exam_product : null];
             $dataUntil = max($dataUntil, $date);
         }
 

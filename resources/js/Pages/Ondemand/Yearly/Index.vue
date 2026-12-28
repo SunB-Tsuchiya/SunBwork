@@ -39,7 +39,7 @@ const hit = (row) => word.value.split(/[\s　]+/).map(searchKey).filter(Boolean)
 const planRows = computed(() => props.rows.filter((r) =>
     (withOnce.value || r.yearly) && (withSkip.value || r.state !== 'skip') && hit(r)));
 
-// 可変: 受験票の予測は毎年でなくても全部出し、予測にない実績とボードの伝票も足す
+// 可変: 受験票でバリアブルの作業があるもの(発送だけのものは出さない)。予測は毎年でなくても全部出し、予測にない実績とボードの伝票も足す
 const variableRows = computed(() => [
     ...props.rows.filter((r) => r.variable && r.state !== 'skip').map((r) => ({
         ...r, show: r.on ?? r.date,
