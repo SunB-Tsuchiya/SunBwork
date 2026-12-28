@@ -431,3 +431,22 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 - 並べ替えは sortablejs。**tbody ごとに1担当者**。見出し行・「＋行を追加」行は draggable ではないため、インデックスは `oldDraggableIndex` / `newDraggableIndex` を使い、`revertDom` は draggable 行だけで元の位置を求める（`Manage.vue` の `revertDom` と違い、全子要素が draggable ではない）。
 - **印刷ページ（`Print.vue`）は AppLayout を使わない独立レイアウト**（Portfolio/View と同じ例外）。`@page { size: A4 portrait; margin: 8mm }`、表幅 194mm、チームごとに `break-after: page`。（2026-12-07）担当のセルは **rowspan で結合しない**（塊が丸ごと次ページへ送られて空きが出る）。担当名は全行に出し、切り替わりは太線。チーム名・週の見出しは thead に入れて各ページに繰り返す。列幅は 担当14/クライアント40/品目70/★4/営業12/頁10/備考44mm、備考は 6.5pt。`GET …/print?team=all|{id}&week=` を別タブで開いて自動で `window.print()`。
 - 週は**月曜起点**（`week_start`、cast は `'date:Y-m-d'`）。Vue の日付表示は `Date` に 'YYYY-MM-DD' 文字列を渡さず、`split('-')` で分解して使う（UTC 解釈による 1 日ずれ防止）。
+
+## SunA 売上レポート（営業）の画面（2026-11-13）
+
+- **独立レイアウト**: AppLayout は使わない。`Components/SunA/Sales/ReportShell.vue`（`SuperAdminContextSwitcher`・ナビタブ・「通常メニューへ」つき。`#actions` スロットに右上のボタン＝Excel出力）。サン・ブレーンの `SalesAnalysisShell` は変更しない。
+- **ナビタブ**（`ReportNavigationTabs.vue`）: 概要（データ登録状況）／分析（年次分析・同月比較・得意先分析・部門比較・左右比較・注目ポイント）／設定・取込（Excel取込＝取込できる人のみ・取込履歴・名寄せ）。画面を足すときはここにタブを足す。
+- **期間・部門の選択**: `PeriodBar.vue`（年次分析・注目ポイント＝年、同月比較＝月）。選択はクエリ文字列（`?year=&dept=&month=`）に反映する。
+- **部門別の表**: 営業第三部は「全体」の行＋課・直轄を開閉する三角。**三角は名前の後ろ**、既定は開いた状態。（全体）の表示は常に出し、開閉で右の数字の位置が動かないようにする（`min-w` と固定幅の三角）。
+- **未登録は「—」**（0円と区別）。途中の年には「途中」／「一部未登録」の印。
+- **Excel出力ボタン**: `useReportExport.js`（axios blob ダウンロード。ファイル名は `Content-Disposition`、エラーはメッセージ表示）。条件が足りない間は押せない。
+- **得意先名**は、得意先分析（`?client=キー`）へのリンクにする。名寄せしたグループは `g:<ID>`。
+- 省略記号のクラスは、開発環境の安全フックが誤検知する語を避け、`min-w-0 overflow-hidden text-ellipsis whitespace-nowrap` を使う。
+
+
+## サンエー印刷のロール行・部署管理・ユーザー登録（部署のエリア方式）（2026-11-14）
+
+- **ロール行・スマホメニュー**（`AppLayout.vue` の `isGeneral` ブロック）: 「管理者」（管理者のみ）／自分のエリアのボタン1つ（総務・経理は `auth.sunaCanEnterClerk && auth.clerkKind`、営業は `auth.sunaCanEnterSales`）／「ユーザー」。SuperAdmin は従来どおり全部。サン・ブレーンのブロックは変えない。
+- **部署管理**（`Admin/Departments/Index.vue`）: サンエー印刷（`isGeneral`）のときだけ「エリア」の選択欄（総務／経理／営業／なし）を出し、変更するとすぐ保存する。
+- **ユーザー登録・編集**（`Admin/Users/Create.vue`・`Edit.vue`）: 選んだ会社がサンエー印刷のとき、権限レベルを「管理者／一般」の2択にし、担当の欄を出さない。役職は、全社共通＋サンエー印刷専用（本部長・副本部長）。旧ロールのユーザーは「一般」と表示し、選び直さなければロールは変わらない。
+- **管理者のタブ**（`AdminNavigationTabs.vue`）: サンエー印刷のときだけ「売上レポート利用設定」を出す（パソコン用のタブにも置くこと。スマホ用の一覧だけに入れて忘れない）。

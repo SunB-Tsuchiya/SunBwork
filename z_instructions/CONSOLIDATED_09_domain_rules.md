@@ -957,3 +957,47 @@ class MyNSystemTest extends TestCase
 - **売上分析:** 「権限管理 → サンエー売上分析 表示設定」は、Admin 側の利用メンバー設定と同じ画面・同じデータ。閲覧できるのは今も営業エリアの部署の人だけ。
 - **実績DB:** 接続 `estimates`（`.env` の `ESTIMATES_DB_*`、読み取り専用）。置いていない環境では「未登録」と表示し、エラーにしない。テストは接続名を空にして、実データに触れない。
 - 見積書の画面は `resources/estimates`（呼び出し先は相対パス `api/…`）。処理は `app/Services/SunA/Sales/Estimates`。
+
+## 売上レポート（SunA／営業）（2026-11-13）
+
+サンエー印刷（`company_type = 'general'`）専用の売上分析。サン・ブレーンの売上分析とは別物で、**サン・ブレーンの挙動は一切変えない**。詳細設計は `z_instructions/archived/SUNASALES_PLAN1.md`、経緯・判断ログは `SUNASALES_MANAGER1.md`。
+
+- **配置**: `app/**/SunA/Sales`、`resources/js/{Pages,Components}/SunA/Sales`、ルートは `routes/suna.php`（`suna.sales.report.*`、URL `/suna/sales/report/...`）。テーブルは売上DB（`sales` 接続）の `suna_sl_*`。全テーブル `company_id` 必須で、`ScopedToCompany`（global scope）が会社で自動絞り込みする。**会社が決まらないクエリは例外にする（fail-closed）**。`SunaCompanyContext::run($companyId, fn)` の中でだけクエリできる。
+- **権限**: 管理者が個別に許可した人だけ（部長クラス）。ミドルウェア `suna_sales_report:view|import|manage`。取込できる人は別スイッチ（`can_import`）。SuperAdmin は常に可。共有プロップ `auth.salesReportAccess` / `auth.salesReportCanImport`。
+- **AI は参照しない**: `App\Models\SunA\Sales`・`suna_sl_` を AI の参照対象から外している。実データを Claude/Codex が照会しない。Excel は git にコミットしない。
+- **データの持ち方**: 売上の行（`suna_sl_facts`）は「得意先 × 年 × 月」に1行（担当部門 `department_key`/`section_key` は年ごと）。取込は行単位で追加・更新。更新した行は `import_id` が上書きされるため、追加した行は変更ログ（`added`）で特定する。
+- **期間の決め方**（`PeriodResolver`）: 年は暦年。当年が途中でも、**登録済みの月だけを前年の同じ月と比べる**。データの最初の年は前年比・新規・終了を出さない。登録のない月は「—」（0円と区別）。
+- **部門**: 部（第一〜第三）＋第三部の課（第一課・第二課・直轄）。**「営業第三部（全体）」は課・直轄の合計**で、表では第三部の行に（全体）と開閉の三角を付ける（`DepartmentTree`。配列の結合は `+` ではなく `array_merge`）。
+- **名寄せ**（`EffectiveClient::join`）: 得意先のグループ（2社以上）を1社として分析する。実効キー＝`g:<グループID>` か元の `client_key`。**分析は常に名寄せ後**（切り替えなし）。元の売上の行は変えない。グループは2社未満になると自動解除。法人格（株式会社など）を除いた名前の一致を候補に出す。変更は取込できる人のみ、変更ログあり。
+- **取込の取り消し**: 直近の完了した取込だけ取り消せる。取込時にスナップショット（`updated`/`deleted`）を保存し、追加した行は変更ログの `added` で削除。取り消した取込は状態 `undone`。
+- **分析画面**: 年次分析・同月比較・得意先分析・部門比較（既定は「同じ月まで」、通年に切替可）・左右比較（年と年／月と月）・注目ポイント。月次分析は左右比較で足りるため作らない。
+- **注目ポイント**: 増加・減少＝前年との差額の上位10社ずつ（年次分析と同じ集計）。新規＝前年に売上がなく今年ある得意先。**休眠＝直近の登録月から N か月（3/6/12、初期6）売上がなく、その前の12か月には売上があった得意先**（止まっている期間は全部門で判定、部門の絞り込みは前の12か月の計上部門）。登録月が足りないときは「データが足りません」を出す。
+- **Excel出力**: 画面と同じ集計サービスの結果をそのまま PhpSpreadsheet で出力（別の集計を書かない）。文字は必ず文字列として書く（`=` で始まる得意先名が数式にならない）。ファイルは保存せずダウンロードのみ。閲覧できる人は全員出力可。監査ログ（`export`）には画面名と行数だけを残す。
+- **注意**: 日付だけのカラムは `'date:Y-m-d'`。Vue の今日の日付は `toLocaleDateString('sv-SE')`。Excel 取込は Shift-JIS/CRLF/BOM 対応（`NormalizesCsvEncoding`）。`--database=sales` を付けて migrate しない（マイグレーションの記録が売上DB側に入ってしまう）。
+- **未了（別プロジェクト）**: サンエー印刷の権限体系の変更（総務/経理/営業の部署別閲覧・本部長/副本部長の新設）は `COLAYOUT_MANAGER1.md` D-10、サン・ブレーン側の注目ポイントは D-11。
+
+
+## サンエー印刷の権限体系（部署のエリア方式）（2026-11-14）
+
+サンエー印刷（`company_type = 'general'`）では、サン・ブレーンのような「上位ロールが下位すべてにアクセスできる」仕組みではなく、**所属部署のエリア（総務・経理・営業）**で見える範囲を決める。サン・ブレーンの挙動は変えない（`general` のときだけ効く）。詳細設計は `z_instructions/archived/SUNAROLE_PLAN1.md`。
+
+- **エリア**: `departments.area`（`soumu` 総務／`keiri` 経理／`sales` 営業／NULL なし）。部署管理画面（`admin.departments.area.update`）で設定。既存の部署は、マイグレーションで部署名から自動割り当て（「総務」「経理」「営業」を含む・1つだけ当たる場合）。
+- **判定の共通部品**: `App\Support\SunA\Area`（`of` / `canEnter` / `canEnterClerk` / `clerkKind` / `isGeneral`）。**管理者も自分のエリアだけ**、SuperAdmin は全エリア。エリアなしの人は「ユーザー」の画面だけ。
+- **ロールの値は書き換えない**: `users.user_role` はそのまま。サンエー印刷では、Clerk・Leader・Coordinator などは「一般」として扱い、見え方はエリアで決まる。ユーザー登録・編集の権限レベルは **「管理者」「一般（user）」の2種類**（旧ロールのユーザーは、選び直さなければ元の値のまま）。**担当（assignment）は使わない**（欄を出さない・必須にしない）。
+- **入口**: `ClerkMiddleware`（総務・経理）、`ReportAccess`（営業。営業エリア**かつ**売上レポートの許可が必要）、`StaffAccess`（社員情報・年末調整。エリアが総務・経理の人だけ）、`TransportCompany::isManager`、`ApplicationHubController`、`ClerkCalendarKind::clerkKind`、ログイン直後の振り分け（`DashboardController`）、共有プロップ `auth.sunaCanEnterClerk` / `auth.sunaCanEnterSales` / `auth.clerkKind`、ロール行（`AppLayout.vue`）。
+- **営業**: 営業エリアの人に「営業」ボタンを出す。中の売上レポートは、許可された人だけ（許可がない人には「許可が必要です」と案内）。許可があっても営業エリア外の人は入れない（管理者も同じ）。許可設定は、管理者の画面の「売上レポート利用設定」タブ。
+- **役職**: `position_titles.company_type`（NULL＝全社共通）。サンエー印刷専用に「本部長」「副本部長」（部長の上。権限は変えない）。`PositionTitle` は既定で**共通のものだけ**に絞る（グローバルスコープ `common_only`）。サンエー印刷用の一覧は `PositionTitle::forCompanyType('general')`。`User::positionTitle()` は絞り込みを外している。
+- **反映前の確認**: `php artisan suna:area-report`（読み取り専用）で、新ルールで入れなくなる人と、エリア未設定の部署を一覧にする。
+- **注意**: 会社管理の画面から担当・部署を追加するときは `code`（必須・一意）を自動で付ける。エリア未設定の部署の人は、ユーザーの画面しか使えない。
+
+
+## サン・ブレーン売上分析の「注目ポイント」（2026-11-14）
+
+サンエー印刷の注目ポイント（`SUNASALES_PLAN1.md` §20）の定義を、サン・ブレーンの売上分析（`SalesQueryService`）の上に作ったもの。詳細設計は `z_instructions/archived/SBATTN_PLAN1.md`。サン・ブレーンの既存の画面・集計は変えていない（`SalesQueryService` には公開メソッドを3つ足しただけ）。
+
+- **画面・ルート**: 売上分析の「分析」グループに「注目ポイント」タブ（`SalesAnalysisNavigationTabs.vue`）。`Pages/SalesAnalysis/Attention.vue`、`AttentionController`。ルートは `$registerSalesAnalysisRoutes` の中（`{role}.sales_analysis.attention` / `api.attention` / `attention.export`。`sales_analysis` ミドルウェア）。
+- **集計**: `SalesAttentionService`。増加・減少＝年次分析と同じ集計（その年の登録済みの月を前年の同じ月と比較）で、前年との差額の上位10社ずつ（前年も今年も売上がある得意先）。新規＝前年に売上がなく今年ある得意先。「（得意先未設定）」は出さない。
+- **休眠**: 基準月から N か月（3/6/12、初期6）売上がなく、その前の12か月には売上があった得意先。**選んだ部署の売上だけで判定**（全部署は3部署のどれにも売上がない得意先）。**基準月**は、部署を選んだらその部署の最新の登録月、全部署なら登録のある部署すべてに登録がある最新の月（`SalesQueryService::registeredRange`）。必要な期間が登録の最初の月より前なら「データが足りません」。
+- **得意先統合**: 他の分析画面と同じ切り替え（初期値「しない」）。ON のときはグループを1社として数える。
+- **Excel出力**: `SalesExportService::attentionWorkbook`（条件／増えた／減った／新規／休眠。新規・休眠は全件）。得意先名は文字列として書き、先頭が `=+-@` のときは `'` を付ける。監査ログ（`SalesAuditLog`、`export`、`attention`）には行数だけ。
+- **テスト**: `tests/Feature/SalesAnalysis/SalesAttentionTest.php`。`RefreshesSalesDatabase` を使い、自前の `setUp` が要るときは `use RefreshesSalesDatabase { RefreshesSalesDatabase::setUp as private setUpSalesDatabase; }` で呼ぶ（そのまま `parent::setUp()` だと、テスト会社が作られない）。
