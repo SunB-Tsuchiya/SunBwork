@@ -11,7 +11,7 @@ class WeeklyScheduleTeamSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach (['鈴木チーム', '矢山チーム', '土屋チーム'] as $i => $name) {
+        foreach (['鈴木チーム', '平賀チーム', '土屋チーム'] as $i => $name) {
             $team = Team::where('name', $name)->where('team_type', 'unit')->first();
             if (! $team) {
                 $this->command?->warn("チームが見つかりません: {$name}");

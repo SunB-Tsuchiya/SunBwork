@@ -194,4 +194,18 @@ class WeeklyScheduleRolloverTest extends TestCase
         $this->assertSame(0, $moved);
         $this->assertSame(['外れた人'], $this->items('2026-12-28', $left));
     }
+
+    public function test_複数チームの人の行は二重にコピーせず_元のチームにだけ入る(): void
+    {
+        $b = $this->otherTeam();
+        $both = $this->member();
+        $b->users()->attach($both->id);
+        $this->row($both, '2026-12-21', '兼務の品目', ['team_id' => $b->id]);
+
+        $this->artisan('weekly-schedule:rollover', ['--week' => '2026-12-28'])->assertSuccessful();
+
+        $rows = WeeklyScheduleRow::where('user_id', $both->id)->whereDate('week_start', '2026-12-28')->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($b->id, $rows->first()->team_id);
+    }
 }
