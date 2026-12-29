@@ -218,7 +218,12 @@ const renderSameMonthChart = () => {
     });
 };
 
-const renderClientChart = (rows) => {
+// 名前がすべて読めるよう、グラフは上位だけにする（全件は下の表で見られる）
+const CLIENT_CHART_TOP = 5;
+const shortName = (name) => (name.length > 20 ? `${name.slice(0, 19)}…` : name);
+
+const renderClientChart = (allRows) => {
+    const rows = allRows.slice(0, CLIENT_CHART_TOP);
     if (!clientChartRef.value) return;
     if (clientChartInstance) clientChartInstance.destroy();
 
@@ -238,10 +243,14 @@ const renderClientChart = (rows) => {
         options: {
             indexAxis: 'y',
             responsive: true,
-            plugins: { legend: { display: hasChannelData, position: 'bottom' } },
+            plugins: {
+                legend: { display: hasChannelData, position: 'bottom' },
+                tooltip: { callbacks: { title: (items) => rows[items[0].dataIndex].label } },
+            },
             scales: {
                 x: { stacked: hasChannelData, beginAtZero: true, ticks: { callback: (v) => `¥${Number(v).toLocaleString()}` } },
-                y: { stacked: hasChannelData },
+                // autoSkip を切らないと、高さが足りないときに名前が1つおきに省かれる
+                y: { stacked: hasChannelData, ticks: { autoSkip: false, callback: (_, index) => shortName(rows[index].label) } },
             },
         },
     });
@@ -471,6 +480,7 @@ onMounted(() => {
                     </div>
 
                     <div class="rounded bg-white p-4 shadow">
+                        <h3 class="mb-2 text-sm font-semibold text-gray-900">得意先の上位{{ CLIENT_CHART_TOP }}社</h3>
                         <canvas ref="clientChartRef" class="mb-4" style="max-height: 260px"></canvas>
                         <RankingPanel
                             title="得意先別"

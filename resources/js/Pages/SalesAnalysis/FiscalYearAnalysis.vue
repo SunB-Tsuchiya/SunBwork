@@ -5,6 +5,7 @@ import { Link, router } from '@inertiajs/vue3';
 import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import Chart from 'chart.js/auto';
 import { useSalesChart } from '@/Composables/useSalesChart';
+import ChannelOverview from '@/Components/SalesAnalysis/ChannelOverview.vue';
 import PeriodNavigator from '@/Components/SalesAnalysis/PeriodNavigator.vue';
 import RankingPanel from '@/Components/SalesAnalysis/RankingPanel.vue';
 import ShareCompositionBar from '@/Components/SalesAnalysis/ShareCompositionBar.vue';
@@ -448,6 +449,9 @@ onMounted(() => {
                         </p>
                     </div>
                 </div>
+
+                <!-- 合計のとき: 経由と独自の割合・それぞれの金額の多い案件 -->
+                <ChannelOverview v-if="showChannelBreakdown && summary.top_orders" :summary="summary" @select-client="goToClientAnalysis" />
 
                 <!-- 月別推移 -->
                 <div class="rounded bg-white p-4 shadow">

@@ -129,3 +129,10 @@
 - 年ごとに 2 段で示す。**B は月別のマス**（出荷日の月）、**A は部署別の札**（A には日付がないので月別には出せない）。
 - 足りないファイル、A・B の片方にしかない受注の件数、部署未定の件数を示す。年を開くと、差し替え前のファイルも含めた履歴が出る。
 - API: `api.registration_status.direct`（`SalesDirectImportService::registrationStatus()`）。画面の部品は `DirectRegistrationStatus.vue`。
+
+## 12. 年次・期別の「割合」と「金額の多い案件」（2026-12-30 ユーザー要望）
+
+- 「合計」を見ているときだけ、KPI の下に出す（`ChannelOverview.vue`）。経由と独自の割合の帯と、それぞれの金額の多い案件の上位 5 件（品名・得意先・年月・受注番号・金額）。
+- 案件は受注番号ごと。複数の部署にまたがる案件は、対象の部署の金額を足して 1 件にする（`SalesQueryService::topOrdersByChannel()`。応答の `top_orders`）。
+- 片方の経路しか登録されていない月があると、割合がかたよる旨を示す。
+- 月次分析の得意先の横グラフは上位 5 社にし、名前を省かない（Chart.js の `autoSkip: false`）。

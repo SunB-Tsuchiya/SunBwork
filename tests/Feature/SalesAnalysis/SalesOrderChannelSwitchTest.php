@@ -134,6 +134,32 @@ class SalesOrderChannelSwitchTest extends TestCase
         $this->assertEquals(5000, $this->api('fiscal_year_summary', ['fiscal_year' => 2025, 'department_key' => 'all'])->json('kpi.unassigned_amount'));
     }
 
+    public function test_top_orders_are_listed_per_channel_only_in_the_total_view(): void
+    {
+        $orders = fn (array $rows) => array_map(fn ($o) => [$o['client_name'], $o['amount']], $rows);
+
+        $planning = $this->api('annual_summary', ['year' => 2025])->json('top_orders');
+        $this->assertEquals([['A社', 1000], ['B社', 200]], $orders($planning['standard']));
+        $this->assertEquals([['A社', 30], ['C社', 4]], $orders($planning['direct']));
+        $this->assertSame([2025, 5], [$planning['direct'][0]['year'], $planning['direct'][0]['month']]);
+
+        // 全部署では、部署にまたがる同じ受注番号を足して1件にする（部署未定も含む）
+        $number = $planning['direct'][0]['order_number'];
+        $this->register('ondemand', 'direct', 2025, ['A社' => 70]);
+        SalesOrder::where('order_amount', 70)->update(['order_number' => $number]);
+        $all = $this->api('annual_summary', ['year' => 2025, 'department_key' => 'all'])->json('top_orders');
+        $this->assertEquals([['D社', 5000], ['A社', 100], ['C社', 4]], $orders($all['direct']));
+
+        // 期別（2025年度）も同じ。上位5件まで
+        $this->register('production', 'standard', 2025, ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6]);
+        $this->assertEquals([6, 5, 4, 3, 2], array_column($this->api('fiscal_year_summary', ['fiscal_year' => 2025, 'department_key' => 'production'])->json('top_orders.standard'), 'amount'));
+
+        // 1つの経路だけを見ているときは出さない
+        $this->assertNull($this->api('annual_summary', ['year' => 2025], 'direct')->json('top_orders'));
+        // 登録のない年でもエラーにならない
+        $this->assertSame(['standard' => [], 'direct' => []], $this->api('annual_summary', ['year' => 2020])->assertOk()->json('top_orders'));
+    }
+
     public function test_side_by_side_can_compare_the_two_channels_of_the_same_year(): void
     {
         $period = fn (?string $c) => ['type' => 'year', 'year' => 2025] + ($c ? ['channel' => $c] : []);

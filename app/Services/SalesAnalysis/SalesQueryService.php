@@ -85,6 +85,45 @@ class SalesQueryService
         }
     }
 
+    /**
+     * 期間内で金額の多い案件（受注番号ごと）を、経由・独自それぞれ上位から返す。経路の内訳を出さないとき（1つの経路だけを
+     * 見ているとき・経路の区別がない会社）は null。複数の部署にまたがる案件は、対象の部署の金額を足して1件にする。
+     *
+     * @param  int  $fromYm  開始年月（YYYYMM）
+     * @param  int  $toYm  終了年月（YYYYMM）
+     * @return array{standard: array<int, array>, direct: array<int, array>}|null
+     */
+    private function topOrdersByChannel(array $departmentKeys, int $fromYm, int $toYm, bool $consolidate, int $limit = 5): ?array
+    {
+        if (! $this->showsChannelBreakdown()) {
+            return null;
+        }
+
+        $resolveName = $consolidate ? $this->clientDisplayNameResolver() : fn (string $name) => $name;
+
+        return collect(SalesOrderChannels::values())->mapWithKeys(fn (string $channel) => [
+            $channel => $this->activeOrdersQuery($departmentKeys)
+                ->where('sales_active_months.order_channel', $channel)
+                ->whereRaw('(sales_orders.sales_year * 100 + sales_orders.sales_month) BETWEEN ? AND ?', [$fromYm, $toYm])
+                ->selectRaw('sales_orders.order_number, MAX(sales_orders.client_name) as client_name, MAX(sales_orders.product_name) as product_name, MIN(sales_orders.sales_year * 100 + sales_orders.sales_month) as ym, SUM(sales_orders.order_amount) as amount')
+                ->groupBy('sales_orders.order_number')
+                ->orderByDesc('amount')
+                ->orderBy('sales_orders.order_number')
+                ->limit($limit)
+                ->toBase()
+                ->get()
+                ->map(fn ($o) => [
+                    'order_number' => $o->order_number,
+                    'client_name' => $o->client_name === null ? null : $resolveName($o->client_name),
+                    'product_name' => $o->product_name,
+                    'year' => intdiv((int) $o->ym, 100),
+                    'month' => (int) $o->ym % 100,
+                    'amount' => (float) $o->amount,
+                ])
+                ->all(),
+        ])->all();
+    }
+
     /** company_idスコープ済みのSalesImportクエリ起点 */
     private function scopedImports(): Builder
     {
@@ -1026,6 +1065,8 @@ class SalesQueryService
             'comparison_mode' => $comparisonMode,
             'comparison_month_range' => $comparisonRange,
             'supports_order_channels' => $this->showsChannelBreakdown(),
+            // 「合計」のときだけ: 経由・独自それぞれの、金額の多い案件
+            'top_orders' => $this->topOrdersByChannel($departmentKeys, $year * 100 + 1, $year * 100 + $lastRegisteredMonth, $consolidateClients),
             'kpi' => [
                 'period_amount' => $periodAmount,
                 'prior_period_amount' => $priorPeriodAmount,
@@ -1196,6 +1237,12 @@ class SalesQueryService
             'period_start' => ['year' => $startCalYear, 'month' => $startCalMonth],
             'period_end' => ['year' => $endCalYear, 'month' => $endCalMonth],
             'supports_order_channels' => $this->showsChannelBreakdown(),
+            'top_orders' => $this->topOrdersByChannel(
+                $departmentKeys,
+                $fiscalYear * 100 + 4,
+                (int) vsprintf('%d%02d', $this->fiscalMonthToCalendar($fiscalYear, max($lastRegisteredMonth, 1))),
+                $consolidateClients
+            ),
             'kpi' => [
                 'period_amount' => $periodAmount,
                 'prior_period_amount' => $priorPeriodAmount,
