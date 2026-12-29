@@ -118,7 +118,6 @@ class TeamController extends Controller
             'can_read_diary'   => 'boolean',
         ]);
 
-        $oldLeaderId = $team->leader_id;
         $team->update($validated);
 
         // リーダー pivot 更新
@@ -142,6 +141,15 @@ class TeamController extends Controller
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+
+        // 旧リーダーの owner を外して一般メンバーに戻す。
+        // owner のままだと編集画面のメンバー欄に出ず、保存しても外せない（2026-12-30 旧・矢山チームで発生）。
+        // メンバーの入れ替えより後に行う（先に外すと、画面に出ていない旧リーダーが黙って削除されるため）
+        DB::table('team_user')
+            ->where('team_id', $team->id)
+            ->where('role', 'owner')
+            ->where('user_id', '<>', (int) $team->leader_id)
+            ->update(['role' => null, 'updated_at' => now()]);
 
         // unit_members sync（unit が存在する場合のみ）
         $unit = \App\Models\Unit::where('company_id', $team->company_id)

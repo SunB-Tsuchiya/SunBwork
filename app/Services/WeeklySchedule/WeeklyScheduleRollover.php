@@ -48,21 +48,39 @@ class WeeklyScheduleRollover
             $source = $source ? substr((string) $source, 0, 10) : null;
             $filled = $source === null ? [] : WeeklyScheduleRow::whereIn('team_id', $teamIds)->whereDate('week_start', $weekStr)->pluck('user_id')->unique()->all();
 
-            return $teams->map(fn (Team $team) => $this->runTeam($team, $weekStr, $source, $filled, $dryRun))->values()->all();
+            $owner = $this->ownerMap($teams);
+
+            return $teams->map(fn (Team $team) => $this->runTeam($team, $teamIds, $owner, $weekStr, $source, $filled, $dryRun))->values()->all();
         });
     }
 
-    private function runTeam(Team $team, string $target, ?string $source, array $filled, bool $dryRun): array
+    /** @return array<int, array<int, int>> 担当者ID => 所属している対象チームのIDの一覧（並び順どおり） */
+    private function ownerMap(Collection $teams): array
+    {
+        $owner = [];
+        foreach ($teams as $team) {
+            foreach (WeeklyScheduleAccess::assignees($team) as $u) {
+                $owner[$u->id][] = $team->id;
+            }
+        }
+
+        return $owner;
+    }
+
+    private function runTeam(Team $team, array $teamIds, array $owner, string $target, ?string $source, array $filled, bool $dryRun): array
     {
         if ($source === null) {
             return ['team' => $team->name, 'source_week' => null, 'copied' => 0];
         }
 
-        $assigneeIds = WeeklyScheduleAccess::assignees($team)->pluck('id')->all();
-        $teamIds = $this->scheduleTeams()->pluck('id')->all();
+        $assigneeIds = array_keys(array_filter($owner, fn (array $ids) => in_array($team->id, $ids, true)));
         $rows = WeeklyScheduleRow::whereIn('team_id', $teamIds)->whereDate('week_start', $source)
             ->whereIn('user_id', array_diff($assigneeIds, $filled))
-            ->orderBy('user_id')->orderBy('team_id')->orderBy('sort_order')->orderBy('id')->get();
+            ->orderBy('user_id')->orderBy('team_id')->orderBy('sort_order')->orderBy('id')->get()
+            // 複数のチームに所属する人の行は、1つのチームにだけコピーする（全チームに入れると二重になる）。
+            // コピー元のチームに今も所属していればそのチーム、いなければ並び順で最初の所属チーム
+            ->filter(fn (WeeklyScheduleRow $r) => (in_array($r->team_id, $owner[$r->user_id], true) ? $r->team_id : $owner[$r->user_id][0]) === $team->id)
+            ->values();
 
         if (! $dryRun) {
             foreach ($rows as $row) {
@@ -89,12 +107,7 @@ class WeeklyScheduleRollover
     public function realign(Carbon $from): int
     {
         $teams = $this->scheduleTeams();
-        $owner = []; // user_id => [team_id, ...]
-        foreach ($teams as $team) {
-            foreach (WeeklyScheduleAccess::assignees($team) as $u) {
-                $owner[$u->id][] = $team->id;
-            }
-        }
+        $owner = $this->ownerMap($teams);
         $moved = 0;
         $rows = WeeklyScheduleRow::whereIn('team_id', $teams->pluck('id')->all())
             ->whereDate('week_start', '>=', $from->toDateString())
