@@ -1,6 +1,6 @@
 # SBDIRECT_PLAN1.md — サン・ブレーン独自受注の取込（A＋B の結合）設計書 v1
 
-作成: 2026-12-29 / ステータス: **実装済み・ユーザーの画面確認待ち**（2026-12-29）
+作成: 2026-12-29 / ステータス: **完了・本番反映済み**（2026-12-30）
 関連: `SBDIRECT_MANAGER1.md` / `SBDIRECT1_PROMPT.md` / `SALES_ANALYSIS_PLAN1.md` 2.3〜2.4・Phase 20（受注経路 `order_channel`）
 
 ---

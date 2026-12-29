@@ -1005,7 +1005,7 @@ class MyNSystemTest extends TestCase
 
 ## サン・ブレーンの独自受注と「合計／経由／独自」の切り替え（売上分析・2026-12-29）
 
-詳細設計は `z_instructions/SBDIRECT_PLAN1.md`。
+詳細設計は `z_instructions/archived/SBDIRECT_PLAN1.md`。
 
 - **2種類のファイルで1つの売上になる**: A＝作業明細（`企画_2026年_独自.xlsx`。下版日は空欄、金額は約半数の受注で0）、B＝受注の一覧（`SB独自_2026.xlsx`）。受注番号でつなぐ。**金額＝B の受注額、月＝B の出荷日、部署と作業の内訳＝A**。
 - **元データを残して作り直す**: A は `sales_direct_lines`、B は `sales_direct_orders`、ファイルの記録は `sales_direct_files`。つないだ結果を `sales_orders`（`order_channel=direct`）に年ごとに作る（`SalesDirectImportService`）。分析は `sales_orders` だけを見る。直接 `sales_orders` を直さないこと（次の取込で作り直される）。
@@ -1014,3 +1014,5 @@ class MyNSystemTest extends TestCase
 - **「（内訳なし）」の明細**: 受注額と明細の差。分類別・項目別の合計を売上とそろえるために足している。
 - **切り替え**: `SalesQueryService::forChannel()`。集計を足すときは `scopedActiveMonths()`・`activeOrdersQuery()`・`detailBreakdownQuery()` を起点にする（経路の絞り込みが自動で効く）。コントローラーでは `forCompany()` のあとに `->forChannel($this->requestedOrderChannel($companyId))`。画面からは素の `axios` ではなく `salesApi`（`useOrderChannel.js`）を使う。
 - 従来の「年度別データの読み込み」は `_独自.xlsx` を受け付けず、「独自受注の読み込み」へ案内する。
+- **登録状況**: データ登録状況の「独自受注（A・B）」タブ。B は月別、A は部署別（A には日付がない）。`SalesDirectImportService::registrationStatus()`。
+- **割合と金額の多い案件**: 年次・期別で「合計」のときだけ出す（`ChannelOverview.vue`、`topOrdersByChannel()`）。案件は受注番号ごとで、部署にまたがるものは足して 1 件。
