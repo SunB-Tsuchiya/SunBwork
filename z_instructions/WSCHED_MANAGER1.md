@@ -34,3 +34,7 @@
 - 2026-12-03: 設計承認。D-1〜D-3・取り込み週を確定（Admin 閲覧可／備考もコピー／last-write-wins／11/30週）。フェーズ1開始。
 - 2026-12-03: P1〜P6 実装完了（ローカル）。テスト16件成功・npm run build 済み。ローカル DB は migrate 済み。ブラウザ確認はユーザー。印刷ページは AppLayout を使わない独立レイアウト（Portfolio/View と同じ例外）。
 - 2026-12-03: P7 取り込みコマンド `weekly-schedule:import` と抽出結果（113件→空行1除外・112件）を作成。担当者の対応表案を `z_instructions/wsched_import/mapping.json` に作成（ユーザー確認待ち）。Changelog `weekly-schedule-1`、CONSOLIDATED_01/09 追記。
+
+- 2026-12-30 チーム再編（team 7 を矢山→平賀チームに改名・リーダー変更）。旧リーダー矢山さんの team_user が role=owner のまま残り、編集画面から外せず案件が移らなかった → team_user id=70 を削除し realign で 12/28・1/4 週の各25件を鈴木チームへ移動。再発防止を本番反映（55a6760b2、土台 642887aff）: Leader/TeamController でリーダー変更時に旧リーダーを一般メンバーへ戻す／自動コピーで複数チーム所属者を二重にコピーしない／Seeder を平賀チームに。テスト29件成功。さくらの git merge は正常に完了（Killed なし）。
+
+- 2026-12-30 更新ログ weekly-schedule-3 を本番に登録（cf561119c）。
