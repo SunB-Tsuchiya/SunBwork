@@ -122,3 +122,10 @@
 - **サーバー**: クエリ `order_channel`（all / standard / direct。左右比較は `period_a[channel]`・`period_b[channel]`）。`SalesQueryService::forChannel()` が、有効な月の絞り込み（`scopedActiveMonths`・`constrainChannel`）で効かせる。集計のメソッドを足すときも、この起点を使えば自動で効く。サン・ブレーン以外の会社では常に合計。
 - **API を呼ぶとき**: 画面からは `salesApi`（選択中の経路を必ず付け、切り替え前の古い応答は捨てる）を使う。素の `axios` を使うと、見出しと違う数字が出る。
 - **部署未定**: 年次・期別の「全部署合計」で、「うち部署未定 ◯円（◯件）」を示す。
+
+## 11. データ登録状況の「独自受注（A・B）」タブ（2026-12-29 ユーザー要望）
+
+- 部署のタブの隣に置く（サン・ブレーンのみ）。部署のタブの表示は変えない（経由と独自を合わせた状況）。
+- 年ごとに 2 段で示す。**B は月別のマス**（出荷日の月）、**A は部署別の札**（A には日付がないので月別には出せない）。
+- 足りないファイル、A・B の片方にしかない受注の件数、部署未定の件数を示す。年を開くと、差し替え前のファイルも含めた履歴が出る。
+- API: `api.registration_status.direct`（`SalesDirectImportService::registrationStatus()`）。画面の部品は `DirectRegistrationStatus.vue`。

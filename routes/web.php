@@ -72,6 +72,7 @@ $registerSalesAnalysisRoutes = function () {
         Route::get('/', [App\Http\Controllers\SalesAnalysis\RegistrationStatusController::class, 'index'])->name('dashboard');
         Route::get('api/registration-status', [App\Http\Controllers\SalesAnalysis\RegistrationStatusController::class, 'data'])->name('api.registration_status');
         Route::get('api/registration-status/files', [App\Http\Controllers\SalesAnalysis\RegistrationStatusController::class, 'files'])->name('api.registration_status.files');
+        Route::get('api/registration-status/direct', [App\Http\Controllers\SalesAnalysis\RegistrationStatusController::class, 'direct'])->name('api.registration_status.direct');
 
         // 月次分析（旧DashboardController。ホームの座を譲り、部署・年月を選ぶ単月分析画面として存続。
         // 2026-09-03 実態が単月分析であるため、改名前の年次分析ルートから monthly_analysis へ改名）

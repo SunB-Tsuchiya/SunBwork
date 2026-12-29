@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
+import DirectRegistrationStatus from '@/Components/SalesAnalysis/DirectRegistrationStatus.vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 
@@ -17,6 +18,8 @@ const props = defineProps({
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
 
 const departmentKey = ref(props.enabledDepartmentKeys[0] ?? 'planning');
+// 部署のタブの隣に「独自受注」のタブを出す（サン・ブレーンのみ。A・Bのファイルごとの登録状況。SBDIRECT_PLAN1.md §11）
+const showDirect = ref(false);
 const loading = ref(false);
 const errorMessage = ref('');
 const years = ref([]);
@@ -128,12 +131,24 @@ onMounted(fetchStatus);
                     :key="key"
                     type="button"
                     class="border-b-2 px-4 py-2 text-sm font-semibold"
-                    :class="departmentKey === key ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
-                    @click="departmentKey = key"
+                    :class="!showDirect && departmentKey === key ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+                    @click="showDirect = false; departmentKey = key"
                 >
                     {{ departmentLabels[key] }}
                 </button>
+                <button
+                    v-if="supportsOrderChannels"
+                    type="button"
+                    class="ml-2 border-b-2 px-4 py-2 text-sm font-semibold"
+                    :class="showDirect ? 'border-orange-500 text-orange-600' : 'border-transparent text-gray-500 hover:text-gray-700'"
+                    @click="showDirect = true"
+                >
+                    独自受注（A・B）
+                </button>
             </div>
+
+            <DirectRegistrationStatus v-if="showDirect" :route-prefix="routePrefix" />
+            <template v-else>
 
             <p v-if="errorMessage" class="rounded bg-red-50 p-3 text-sm text-red-700">{{ errorMessage }}</p>
             <p v-if="loading" class="text-sm text-gray-500">読み込み中...</p>
@@ -248,6 +263,7 @@ onMounted(fetchStatus);
                     </div>
                 </div>
             </div>
+            </template>
         </div>
     </SalesAnalysisShell>
 </template>

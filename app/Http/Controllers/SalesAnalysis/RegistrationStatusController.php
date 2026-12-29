@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\SalesAnalysis\Concerns\ResolvesSalesAnalysisCompany;
 use App\Http\Controllers\SalesAnalysis\Concerns\ResolvesSalesAnalysisRoutePrefix;
 use App\Services\SalesAnalysis\SalesDepartments;
+use App\Services\SalesAnalysis\SalesDirectImportService;
 use App\Services\SalesAnalysis\SalesOrderChannels;
 use App\Services\SalesAnalysis\SalesQueryService;
 use Illuminate\Http\Request;
@@ -51,6 +52,15 @@ class RegistrationStatusController extends Controller
             'as_of' => now()->toDateString(),
             'years' => $this->queryService->forCompany($companyId)->registrationStatusByDepartment($data['department_key']),
         ]);
+    }
+
+    /** 「独自受注」タブ（サン・ブレーンのみ）。B は月別、A は部署別の登録状況 */
+    public function direct(SalesDirectImportService $service)
+    {
+        $companyId = $this->requireSalesAnalysisCompanyId();
+        abort_unless(SalesOrderChannels::supportsChannelsFor($companyId), 422, '独自受注は、サン・ブレーンだけが使えます。');
+
+        return response()->json(['years' => $service->registrationStatus($companyId)]);
     }
 
     public function files(Request $request)

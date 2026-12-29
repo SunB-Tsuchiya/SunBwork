@@ -10,6 +10,7 @@ use App\Models\Sales\SalesDirectOrder;
 use App\Models\Sales\SalesImport;
 use App\Models\Sales\SalesOrder;
 use App\Models\Sales\SalesOrderDetail;
+use App\Models\User;
 use App\Services\SalesAnalysis\Exceptions\SalesImportConfirmException;
 use App\Services\SalesAnalysis\Exceptions\SalesWorkbookException;
 use Illuminate\Support\Facades\Crypt;
@@ -204,6 +205,81 @@ class SalesDirectImportService
                 'lines' => collect($keys)->mapWithKeys(fn ($k) => [
                     $k => $info($ofYear->first(fn ($f) => $f->kind === SalesDirectFile::LINES && $f->department_key === $k)),
                 ])->all(),
+            ] + $this->registeredTotals($companyId, $year);
+        })->all();
+    }
+
+    /**
+     * データ登録状況の「独自受注」タブ。年ごとに、B（受注の一覧）は月別、A（作業明細）は部署別の登録状況を返す
+     * （A には日付がないので、月別には出せない）。登録のある最初の年から今年までを、抜けている年も含めて新しい順に並べる。
+     */
+    public function registrationStatus(int $companyId): array
+    {
+        $files = SalesDirectFile::where('company_id', $companyId)->orderByDesc('imported_at')->orderByDesc('id')->get();
+        $current = $files->where('is_current', true);
+        if ($current->isEmpty()) {
+            return [];
+        }
+
+        $userNames = User::whereIn('id', $files->pluck('imported_by')->unique())->pluck('name', 'id');
+        $months = SalesDirectOrder::where('company_id', $companyId)
+            ->selectRaw('source_year, MONTH(shipped_on) as month, COUNT(*) as order_count, SUM(order_amount) as amount')
+            ->groupBy('source_year', 'month')->get()->groupBy('source_year');
+        // A か B の片方にしかない受注（年ごとの件数）
+        $withoutLines = SalesDirectOrder::where('sales_direct_orders.company_id', $companyId)
+            ->whereNotExists(fn ($q) => $q->from('sales_direct_lines as l')->whereColumn('l.company_id', 'sales_direct_orders.company_id')->whereColumn('l.order_number', 'sales_direct_orders.order_number'))
+            ->selectRaw('source_year, COUNT(*) as c')->groupBy('source_year')->pluck('c', 'source_year');
+        $withoutLedger = SalesDirectLine::where('sales_direct_lines.company_id', $companyId)
+            ->whereNotExists(fn ($q) => $q->from('sales_direct_orders as o')->whereColumn('o.company_id', 'sales_direct_lines.company_id')->whereColumn('o.order_number', 'sales_direct_lines.order_number'))
+            ->selectRaw('source_year, COUNT(DISTINCT order_number) as c')->groupBy('source_year')->pluck('c', 'source_year');
+
+        $describe = fn (SalesDirectFile $f) => [
+            'kind' => $f->kind,
+            'department_label' => $f->department_key === null ? null : SalesDepartments::labelForKey($companyId, $f->department_key),
+            'original_filename' => $f->original_filename,
+            'order_count' => $f->order_count,
+            'row_count' => $f->row_count,
+            'version' => $f->version,
+            'is_current' => $f->is_current,
+            'imported_at' => $f->imported_at?->toIso8601String(),
+            'imported_by' => $userNames->get($f->imported_by, '不明'),
+        ];
+
+        $thisYear = (int) now()->format('Y');
+        $thisMonth = (int) now()->format('n');
+
+        return collect(range($thisYear, (int) $current->min('source_year')))->map(function (int $year) use ($companyId, $files, $current, $months, $withoutLines, $withoutLedger, $describe, $thisYear, $thisMonth) {
+            $ledger = $current->first(fn ($f) => $f->kind === SalesDirectFile::LEDGER && $f->source_year === $year);
+            $ofYear = ($months[$year] ?? collect())->keyBy('month');
+            $last = (int) $ofYear->keys()->max();
+
+            return [
+                'year' => $year,
+                'ledger' => $ledger === null ? null : $describe($ledger),
+                'months' => array_map(function (int $month) use ($year, $ledger, $ofYear, $last, $thisYear, $thisMonth) {
+                    $row = $ofYear->get($month);
+
+                    return [
+                        'month' => $month,
+                        // 最新の出荷月より後は、まだ一覧に入っていない月とみなす（0円とは区別する）
+                        'state' => match (true) {
+                            $row !== null => 'has_sales',
+                            $year === $thisYear && $month > $thisMonth => 'future',
+                            $ledger === null || $month > $last => 'no_data',
+                            default => 'zero',
+                        },
+                        'order_count' => (int) ($row->order_count ?? 0),
+                        'amount' => (float) ($row->amount ?? 0),
+                    ];
+                }, range(1, 12)),
+                'lines' => array_map(function (string $key) use ($companyId, $current, $year, $describe) {
+                    $file = $current->first(fn ($f) => $f->kind === SalesDirectFile::LINES && $f->source_year === $year && $f->department_key === $key);
+
+                    return ['key' => $key, 'label' => SalesDepartments::labelForKey($companyId, $key), 'file' => $file === null ? null : $describe($file)];
+                }, SalesDepartments::enabledKeysFor($companyId)),
+                'without_lines_count' => (int) ($withoutLines[$year] ?? 0),
+                'without_ledger_count' => (int) ($withoutLedger[$year] ?? 0),
+                'files' => $files->where('source_year', $year)->map($describe)->values()->all(),
             ] + $this->registeredTotals($companyId, $year);
         })->all();
     }

@@ -248,6 +248,38 @@ class SalesDirectImportTest extends TestCase
         $this->assertSame(['first' => 2025 * 12 + 1, 'last' => 2025 * 12 + 1], $this->query()->registeredRange('planning'));
     }
 
+    // ── データ登録状況 ─────────────────────────────────────
+
+    public function test_registration_status_shows_ledger_by_month_and_lines_by_department()
+    {
+        $url = route('superadmin.sales_analysis.api.registration_status.direct');
+        $this->actingAs($this->user)->getJson($url)->assertOk()->assertExactJson(['years' => []]);
+
+        $this->import($this->baseFiles());
+        $this->import([$this->ledger(2023, [['9', 100, '23/02/01'], ['8', 100, '23/04/01']])]);
+        $years = collect($this->getJson($url)->assertOk()->json('years'))->keyBy('year');
+
+        // 登録のない 2024年・2026年も並ぶ（新しい順）
+        $this->assertSame([2026, 2025, 2024, 2023], $years->keys()->all());
+
+        $y = $years[2025];
+        $this->assertSame(['has_sales', 'has_sales', 'has_sales', 'no_data'], array_slice(array_column($y['months'], 'state'), 0, 4));
+        $this->assertSame([1, 2, 2], array_slice(array_column($y['months'], 'order_count'), 0, 3));
+        $this->assertEquals(5000, $y['months'][1]['amount']);
+        $this->assertSame(['planning' => true, 'production' => false, 'ondemand' => true], collect($y['lines'])->mapWithKeys(fn ($l) => [$l['key'] => $l['file'] !== null])->all());
+        $this->assertSame([1, 1, 5, 2], [$y['without_lines_count'], $y['without_ledger_count'], $y['order_count'], $y['unassigned_count']]);
+
+        // B のない年は未登録。先の月は「まだ来ていない」。受注のない途中の月は 0 件の登録済み
+        $this->assertNull($years[2024]['ledger']);
+        $this->assertSame(['no_data', 'future'], [$years[2026]['months'][5]['state'], $years[2026]['months'][6]['state']]);
+        $this->assertEquals(['no_data' => 8, 'has_sales' => 2, 'zero' => 2], collect($years[2023]['months'])->countBy('state')->all());
+
+        // 差し替えると、古い版も履歴に残る
+        $this->import([$this->ledger(2025, [['101', 1, '25/01/10']])]);
+        $ledgers = collect($this->getJson($url)->json('years'))->firstWhere('year', 2025)['files'];
+        $this->assertSame([[2, true], [1, false]], collect($ledgers)->where('kind', 'ledger')->map(fn ($f) => [$f['version'], $f['is_current']])->values()->all());
+    }
+
     // ── 止めるべきもの ──────────────────────────────────────
 
     public function test_problem_files_are_rejected_and_nothing_is_saved()
