@@ -382,9 +382,6 @@ onMounted(() => {
                     </div>
                 </div>
 
-                <!-- 合計のとき: 経由と独自の割合・それぞれの金額の多い案件 -->
-                <ChannelOverview v-if="showChannelBreakdown && summary.top_orders" :summary="summary" @select-client="goToClientAnalysis" />
-
                 <!-- 月別推移 -->
                 <div class="rounded bg-white p-4 shadow">
                     <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
@@ -508,6 +505,9 @@ onMounted(() => {
                         />
                     </div>
                 </div>
+
+                <!-- 合計のとき: 経由と独自の割合・それぞれの金額の多い案件 -->
+                <ChannelOverview v-if="showChannelBreakdown && summary.top_orders" :summary="summary" @select-client="goToClientAnalysis" />
             </template>
         </div>
     </SalesAnalysisShell>
