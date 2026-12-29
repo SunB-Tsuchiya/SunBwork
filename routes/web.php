@@ -185,6 +185,11 @@ $registerSalesAnalysisRoutes = function () {
         Route::post('import/preview', [App\Http\Controllers\SalesAnalysis\ImportController::class, 'preview'])->name('import.preview');
         Route::post('import/store', [App\Http\Controllers\SalesAnalysis\ImportController::class, 'store'])->name('import.store');
         Route::get('import-history', [App\Http\Controllers\SalesAnalysis\ImportHistoryController::class, 'index'])->name('import_history.index');
+
+        // 独自受注の取込（SBDIRECT_PLAN1.md。作業明細＋受注の一覧を受注番号でつなぐ。サン・ブレーンのみ）
+        Route::get('direct-import', [App\Http\Controllers\SalesAnalysis\DirectImportController::class, 'create'])->name('direct_import.create');
+        Route::post('direct-import/preview', [App\Http\Controllers\SalesAnalysis\DirectImportController::class, 'preview'])->name('direct_import.preview');
+        Route::post('direct-import/store', [App\Http\Controllers\SalesAnalysis\DirectImportController::class, 'store'])->name('direct_import.store');
     });
 };
 

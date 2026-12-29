@@ -33,6 +33,23 @@ class SalesExportService
         return $this;
     }
 
+    private string $channel = SalesOrderChannels::ALL;
+
+    /** 合計／経由／独自の切り替え。画面で選んだものと同じ数字を出力する */
+    public function forChannel(string $channel): self
+    {
+        $this->channel = $channel;
+        $this->queryService->forChannel($channel);
+
+        return $this;
+    }
+
+    /** 概要に書く受注経路。1つの経路だけを出力したときに、合計と取り違えないようにする */
+    private function channelRow(): array
+    {
+        return $this->channel === SalesOrderChannels::ALL ? [] : [['受注経路', SalesOrderChannels::label($this->channel) . 'だけ']];
+    }
+
     private function requireCompanyId(): int
     {
         if ($this->companyId === null) {
@@ -105,6 +122,7 @@ class SalesExportService
 
         $rows = [
             ['部署', $departmentLabel],
+            ...$this->channelRow(),
             ['期', "{$summary['fiscal_year']}年度（{$summary['period_start']['year']}年{$summary['period_start']['month']}月〜{$summary['period_end']['year']}年{$summary['period_end']['month']}月）"],
             ['比較モード', $summary['comparison_mode'] === 'full' ? '通期比較（12ヶ月）' : "進行中期（{$rangeLabel}の同期間比較）"],
             ['期間売上', $summary['kpi']['period_amount']],
@@ -212,6 +230,7 @@ class SalesExportService
 
         $rows = [
             ['部署', $departmentLabel],
+            ...$this->channelRow(),
             ['年', $summary['year']],
             ['比較モード', $summary['comparison_mode'] === 'full' ? '通期比較（12ヶ月）' : "進行中年（{$rangeLabel}の同期間比較）"],
             ['期間売上', $summary['kpi']['period_amount']],
@@ -399,7 +418,7 @@ class SalesExportService
      */
     public function attentionWorkbook(string $departmentKey, int $year, bool $consolidateClients, int $dormantMonths): array
     {
-        $summary = app(SalesAttentionService::class)->forCompany($this->requireCompanyId())
+        $summary = app(SalesAttentionService::class)->forCompany($this->requireCompanyId())->forChannel($this->channel)
             ->summary($departmentKey, $year, $consolidateClients, $dormantMonths, null);
         $departmentLabel = $departmentKey === 'all'
             ? '全部署合計'
@@ -416,6 +435,7 @@ class SalesExportService
         $dormant = $summary['dormant'] ?? null;
         $conditions = [
             ['部署', $departmentLabel],
+            ...$this->channelRow(),
             ['年', "{$year}年"],
             ['得意先統合', $consolidateClients ? 'する' : 'しない'],
             ['集計期間', ($summary['has_data'] ?? false) ? "{$year}年1〜" . $summary['last_month'] . '月（登録済みの月）' : '登録なし'],

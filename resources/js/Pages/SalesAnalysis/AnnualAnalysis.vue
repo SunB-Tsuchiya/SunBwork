@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import { Link, router } from '@inertiajs/vue3';
-import axios from 'axios';
+import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import Chart from 'chart.js/auto';
 import { useSalesChart } from '@/Composables/useSalesChart';
 import PeriodNavigator from '@/Components/SalesAnalysis/PeriodNavigator.vue';
@@ -25,6 +25,8 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+// 画面共通の「合計／経由／独自」の切り替え
+const { orderChannel, showChannelBreakdown } = useOrderChannel();
 
 const { yen, pct, pctClass } = useSalesChart();
 
@@ -56,7 +58,7 @@ const mutedPalette = ['#9CA3AF', '#F59E0B', '#10B981', '#EC4899'];
 const seriesColor = (index, total) => (index === total - 1 ? '#4F46E5' : mutedPalette[index % mutedPalette.length]);
 
 const fetchMultiYearSeries = async () => {
-    const response = await axios.get(route(rn('api.annual_multi_year_trend')), {
+    const response = await salesApi.get(route(rn('api.annual_multi_year_trend')), {
         params: { department_key: departmentKey.value, year: year.value, years: yearsToShow.value },
     });
     multiYearSeries.value = response.data.series;
@@ -117,7 +119,7 @@ const fetchSummary = async () => {
     productResults.value = null;
 
     try {
-        const response = await axios.get(route(rn('api.annual_summary')), {
+        const response = await salesApi.get(route(rn('api.annual_summary')), {
             params: {
                 department_key: departmentKey.value,
                 year: year.value,
@@ -141,7 +143,7 @@ const searchProducts = async () => {
     }
     productSearching.value = true;
     try {
-        const response = await axios.get(route(rn('api.annual_products')), {
+        const response = await salesApi.get(route(rn('api.annual_products')), {
             params: { department_key: departmentKey.value, year: year.value, keyword: productKeyword.value },
         });
         productResults.value = response.data.orders;
@@ -153,7 +155,7 @@ const searchProducts = async () => {
 };
 
 const goLatest = async () => {
-    const response = await axios.get(route(rn('api.annual_latest_period')), { params: { department_key: departmentKey.value } });
+    const response = await salesApi.get(route(rn('api.annual_latest_period')), { params: { department_key: departmentKey.value } });
     if (response.data.latest) year.value = response.data.latest.year;
 };
 
@@ -175,11 +177,11 @@ const monthStateClass = (m) => {
     return 'text-gray-900';
 };
 
-const refreshKey = computed(() => `${departmentKey.value}-${year.value}-${consolidateClients.value}`);
-const refreshKeyNoConsolidate = computed(() => `${departmentKey.value}-${year.value}`);
+const refreshKey = computed(() => `${departmentKey.value}-${year.value}-${consolidateClients.value}-${orderChannel.value}`);
+const refreshKeyNoConsolidate = computed(() => `${departmentKey.value}-${year.value}-${orderChannel.value}`);
 
 const fetchClientsPage = async (params) => {
-    const response = await axios.get(route(rn('api.annual_clients')), {
+    const response = await salesApi.get(route(rn('api.annual_clients')), {
         params: {
             department_key: departmentKey.value,
             year: year.value,
@@ -195,7 +197,7 @@ const fetchClientsPage = async (params) => {
 };
 
 const fetchBreakdownPage = (dimension) => async (params) => {
-    const response = await axios.get(route(rn(dimension === 'category' ? 'api.annual_categories' : 'api.annual_items')), {
+    const response = await salesApi.get(route(rn(dimension === 'category' ? 'api.annual_categories' : 'api.annual_items')), {
         params: {
             department_key: departmentKey.value,
             year: year.value,
@@ -240,6 +242,7 @@ watch([departmentKey, year], () => {
 });
 watch(consolidateClients, fetchSummary);
 watch(yearsToShow, fetchMultiYearSeries);
+watch(orderChannel, fetchSummary);
 onMounted(() => {
     if (props.hasAnyData) fetchSummary();
 });
@@ -250,7 +253,7 @@ onMounted(() => {
         <template #actions>
             <a
                 v-if="hasAnyData"
-                :href="route(rn('annual_analysis.export'), { department_key: departmentKey, year: year, consolidate_clients: consolidateClients ? 1 : 0 })"
+                :href="route(rn('annual_analysis.export'), { department_key: departmentKey, year: year, consolidate_clients: consolidateClients ? 1 : 0, order_channel: orderChannel })"
                 class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-gray-50"
             >Excel出力</a>
         </template>
@@ -350,10 +353,13 @@ onMounted(() => {
                         >
                             未配賦額: {{ yen(summary.kpi.unallocated_amount) }}
                         </p>
-                        <p v-if="supportsOrderChannels" class="mt-1 text-xs">
+                        <p v-if="showChannelBreakdown" class="mt-1 text-xs">
                             <span class="text-blue-700">サンエー印刷経由 {{ yen(summary.kpi.standard_amount) }}</span>
                             ／
                             <span class="text-orange-700">独自受注 {{ yen(summary.kpi.direct_amount) }}</span>
+                        </p>
+                        <p v-if="summary.kpi.unassigned_count" class="mt-1 text-xs text-gray-500" title="独自受注のうち、作業明細から部署を決められなかったもの。全部署合計にだけ入ります">
+                            うち部署未定 {{ yen(summary.kpi.unassigned_amount) }}（{{ summary.kpi.unassigned_count }}件）
                         </p>
                     </div>
                     <div class="rounded bg-white p-4 shadow">
@@ -403,7 +409,7 @@ onMounted(() => {
                                     <th class="py-1 text-right">差額</th>
                                     <th class="py-1 text-right">増減率</th>
                                     <th class="py-1 text-right">受注件数</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-blue-700">サンエー印刷経由</th>
                                         <th class="py-1 text-right text-orange-700">独自受注</th>
                                     </template>
@@ -421,7 +427,7 @@ onMounted(() => {
                                             :title="`登録済み部署: ${m.coverage.registered_departments.map((k) => departmentLabels[k] ?? k).join('・')}`"
                                         >一部登録</span>
                                         <span
-                                            v-if="supportsOrderChannels && m.registration === 'partial'"
+                                            v-if="showChannelBreakdown && m.registration === 'partial'"
                                             class="rounded bg-purple-100 px-1 text-[10px] font-semibold text-purple-700"
                                             title="サンエー印刷経由/独自受注の片方のみ登録済み"
                                         >一部未登録</span>
@@ -431,7 +437,7 @@ onMounted(() => {
                                     <td class="py-1 text-right" :class="pctClass(m.rate)">{{ m.diff !== null ? yen(m.diff) : '—' }}</td>
                                     <td class="py-1 text-right" :class="pctClass(m.rate)">{{ m.rate !== null ? pct(m.rate) : '—' }}</td>
                                     <td class="py-1 text-right">{{ m.order_count ?? '—' }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-blue-700">{{ m.standard_amount !== null ? yen(m.standard_amount) : '—' }}</td>
                                         <td class="py-1 text-right text-orange-700">{{ m.direct_amount !== null ? yen(m.direct_amount) : '—' }}</td>
                                     </template>

@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
-import axios from 'axios';
+import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import PeriodNavigator from '@/Components/SalesAnalysis/PeriodNavigator.vue';
 import { useSalesChart } from '@/Composables/useSalesChart';
@@ -21,6 +21,8 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+// 画面共通の「合計／経由／独自」の切り替え
+const { orderChannel } = useOrderChannel();
 
 const { yen, pct, pctClass } = useSalesChart();
 
@@ -47,7 +49,7 @@ const fetchSummary = async () => {
     loading.value = true;
     errorMessage.value = '';
     try {
-        const res = await axios.get(route(rn('api.attention')), { params: params() });
+        const res = await salesApi.get(route(rn('api.attention')), { params: params() });
         summary.value = res.data;
     } catch (e) {
         errorMessage.value = 'データの取得に失敗しました。';
@@ -59,7 +61,7 @@ const fetchSummary = async () => {
 
 const goLatest = async () => {
     try {
-        const res = await axios.get(route(rn('api.annual_latest_period')), { params: { department_key: departmentKey.value } });
+        const res = await salesApi.get(route(rn('api.annual_latest_period')), { params: { department_key: departmentKey.value } });
         if (res.data.latest) year.value = res.data.latest.year;
     } catch (e) {
         // 取得できなければ、そのまま
@@ -78,6 +80,7 @@ watch([departmentKey, year, consolidateClients, dormantMonths], () => {
     syncQueryString();
     fetchSummary();
 });
+watch(orderChannel, fetchSummary);
 onMounted(() => {
     if (props.hasAnyData) fetchSummary();
 });
@@ -91,7 +94,7 @@ const goToClient = (name) => router.get(route(rn('client_analysis')), { departme
         <template #actions>
             <a
                 v-if="hasAnyData"
-                :href="route(rn('attention.export'), params())"
+                :href="route(rn('attention.export'), { ...params(), order_channel: orderChannel })"
                 class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-bold text-gray-700 hover:bg-gray-50"
             >Excel出力</a>
         </template>

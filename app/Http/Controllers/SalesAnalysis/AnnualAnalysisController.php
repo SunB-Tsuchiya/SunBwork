@@ -47,7 +47,7 @@ class AnnualAnalysisController extends Controller
             ]);
         }
 
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
         $enabledKeys = SalesDepartments::enabledKeysFor($companyId);
 
         // データ登録状況画面からの深いリンク（部署・年指定）を優先する
@@ -225,9 +225,9 @@ class AnnualAnalysisController extends Controller
         $year = (int) $data['year'];
         $consolidateClients = (bool) ($data['consolidate_clients'] ?? false);
 
-        $spreadsheet = $this->exportService->forCompany($companyId)->annualAnalysisWorkbook($departmentKey, $year, $consolidateClients);
+        $spreadsheet = $this->exportService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId))->annualAnalysisWorkbook($departmentKey, $year, $consolidateClients);
         $departmentLabel = $departmentKey === 'all' ? '全部署合計' : (SalesDepartments::labelForKey($companyId, $departmentKey) ?? $departmentKey);
-        $filename = "年次分析_{$departmentLabel}_{$year}年.xlsx";
+        $filename = "年次分析_{$departmentLabel}_{$year}年{$this->channelSuffix($companyId)}.xlsx";
 
         $writer = new Xlsx($spreadsheet);
         ob_start();
@@ -259,7 +259,7 @@ class AnnualAnalysisController extends Controller
     private function validateDepartmentAndRules(Request $request, array $extraRules = []): array
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate(array_merge([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],

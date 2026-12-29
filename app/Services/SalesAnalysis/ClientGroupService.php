@@ -44,7 +44,7 @@ class ClientGroupService
                     ->on('sales_orders.sales_year', '=', 'sales_active_months.sales_year')
                     ->on('sales_orders.sales_month', '=', 'sales_active_months.sales_month')
                     ->where('sales_active_months.company_id', $companyId)
-                    ->whereIn('sales_active_months.department_key', SalesDepartments::enabledKeysFor($companyId));
+                    ->whereIn('sales_active_months.department_key', [...SalesDepartments::enabledKeysFor($companyId), SalesDepartments::UNASSIGNED]);
             });
     }
 

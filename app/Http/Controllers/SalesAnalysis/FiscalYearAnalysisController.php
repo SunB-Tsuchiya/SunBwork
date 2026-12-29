@@ -55,7 +55,7 @@ class FiscalYearAnalysisController extends Controller
             ]);
         }
 
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
         $enabledKeys = SalesDepartments::enabledKeysFor($companyId);
 
         $departmentKey = $request->query('department_key');
@@ -237,9 +237,9 @@ class FiscalYearAnalysisController extends Controller
         $fiscalYear = (int) $data['fiscal_year'];
         $consolidateClients = (bool) ($data['consolidate_clients'] ?? false);
 
-        $spreadsheet = $this->exportService->forCompany($companyId)->fiscalYearAnalysisWorkbook($departmentKey, $fiscalYear, $consolidateClients);
+        $spreadsheet = $this->exportService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId))->fiscalYearAnalysisWorkbook($departmentKey, $fiscalYear, $consolidateClients);
         $departmentLabel = $departmentKey === 'all' ? '全部署合計' : (SalesDepartments::labelForKey($companyId, $departmentKey) ?? $departmentKey);
-        $filename = "期別分析_{$departmentLabel}_{$fiscalYear}年度.xlsx";
+        $filename = "期別分析_{$departmentLabel}_{$fiscalYear}年度{$this->channelSuffix($companyId)}.xlsx";
 
         $writer = new Xlsx($spreadsheet);
         ob_start();
@@ -300,7 +300,7 @@ class FiscalYearAnalysisController extends Controller
     private function validateDepartmentAndRules(Request $request, array $extraRules = []): array
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate(array_merge([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],

@@ -112,7 +112,7 @@ const onFileChange = (e) => {
         }
     } else if (props.supportsOrderChannels) {
         // サン・ブレーンはファイル名がサーバー側でも唯一の正本になるため、手入力による救済を行わない
-        inspectError.value = 'ファイル名が命名規則と一致しません（例: 企画_2026年08月.xlsx / 企画_2026年08月_独自.xlsx）。ファイル名を規則どおりに修正してから選び直してください。';
+        inspectError.value = 'ファイル名が命名規則と一致しません（例: 企画_2026年08月.xlsx）。ファイル名を規則どおりに修正してから選び直してください。';
     } else {
         inspectError.value = 'ファイル名から対象部署・年月を自動読取できませんでした。命名規則に沿ったファイル名に変更するか、下記の項目を入力してください。';
     }
@@ -223,9 +223,8 @@ const confirmImport = async () => {
                         （Excel内部のタイトル行は部署・担当者により記載が不統一なため、自動入力には使用しません。取込時の内容整合性チェックには引き続き使用します）。
                     </p>
                     <p v-if="supportsOrderChannels" class="mt-2 text-xs text-gray-500">
-                        <strong>独自受注</strong>の場合はファイル名の末尾に「<span class="font-mono">_独自</span>」を付けてください
-                        （例: <span class="font-mono">企画_2026年08月_独自.xlsx</span>）。受注経路はファイル名だけで判定し、
-                        サーバー側でも同じ規則で必ず再確認するため、手入力による修正はできません。
+                        <strong>独自受注</strong>のファイル（末尾が「<span class="font-mono">_独自</span>」）は、受注の一覧と合わせて
+                        <Link :href="route(rn('direct_import.create'))" class="text-indigo-600 hover:underline">独自受注の読み込み</Link>から取り込みます。
                     </p>
                 </div>
             </div>

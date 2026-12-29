@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import { Link } from '@inertiajs/vue3';
-import axios from 'axios';
+import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import Chart from 'chart.js/auto';
 import RankingPanel from '@/Components/SalesAnalysis/RankingPanel.vue';
 import ShareCompositionBar from '@/Components/SalesAnalysis/ShareCompositionBar.vue';
@@ -25,6 +25,8 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+// 画面共通の「合計／経由／独自」の切り替え
+const { orderChannel, showChannelBreakdown } = useOrderChannel();
 
 const monthLabels = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 
@@ -111,7 +113,7 @@ const renderTrendChart = () => {
 };
 
 const fetchRankingPage = async (params) => {
-    const response = await axios.get(route(rn('api.client_analysis.ranking_panel')), {
+    const response = await salesApi.get(route(rn('api.client_analysis.ranking_panel')), {
         params: {
             department_key: departmentKey.value,
             start_year: startYear.value,
@@ -139,7 +141,7 @@ const rankingSortOptions = [
 const rankingShareRows = ref([]);
 const rankingShareTotal = ref(null);
 
-const refreshKey = computed(() => `${departmentKey.value}-${startYear.value}-${startMonth.value}-${endYear.value}-${endMonth.value}-${consolidateClients.value}`);
+const refreshKey = computed(() => `${departmentKey.value}-${startYear.value}-${startMonth.value}-${endYear.value}-${endMonth.value}-${consolidateClients.value}-${orderChannel.value}`);
 
 const showDetail = async (clientName) => {
     selectedClient.value = clientName;
@@ -153,7 +155,7 @@ const showDetail = async (clientName) => {
     // あったため、DOMの構造やタイミングに依存しないwindow.scrollToへ変更）
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
-        const response = await axios.get(route(rn('api.client_analysis.detail')), {
+        const response = await salesApi.get(route(rn('api.client_analysis.detail')), {
             params: {
                 department_key: departmentKey.value,
                 client_name: clientName,
@@ -184,6 +186,10 @@ watch([departmentKey, consolidateClients, startYear, startMonth, endYear, endMon
     detailResult.value = null;
 });
 
+// 切り替えたら、選んでいる得意先の推移も取り直す（ランキングは refreshKey で取り直す）
+watch(orderChannel, () => {
+    if (selectedClient.value) showDetail(selectedClient.value);
+});
 onMounted(() => {
     if (props.hasAnyData && props.initialClientName) {
         showDetail(props.initialClientName);
@@ -269,7 +275,7 @@ onMounted(() => {
                                     <th class="py-1 text-right">前年差</th>
                                     <th class="py-1 text-right">増減率</th>
                                     <th class="py-1 text-right">受注件数</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-blue-700">サンエー印刷経由</th>
                                         <th class="py-1 text-right text-orange-700">独自受注</th>
                                     </template>
@@ -283,7 +289,7 @@ onMounted(() => {
                                     <td class="py-1 text-right" :class="pctClass(y.prior_year_rate)">{{ y.prior_year_diff !== null ? yen(y.prior_year_diff) : '—' }}</td>
                                     <td class="py-1 text-right" :class="pctClass(y.prior_year_rate)">{{ y.prior_year_rate !== null ? pct(y.prior_year_rate) : '—' }}</td>
                                     <td class="py-1 text-right">{{ y.order_count ?? '—' }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-blue-700">{{ y.standard_amount !== null ? yen(y.standard_amount) : '—' }}</td>
                                         <td class="py-1 text-right text-orange-700">{{ y.direct_amount !== null ? yen(y.direct_amount) : '—' }}</td>
                                     </template>

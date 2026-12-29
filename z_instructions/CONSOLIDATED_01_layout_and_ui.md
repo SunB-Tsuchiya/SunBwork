@@ -450,3 +450,9 @@ Interactions/Showは旧eventsと新propsを統合し、型付きID/青系/readOn
 - **部署管理**（`Admin/Departments/Index.vue`）: サンエー印刷（`isGeneral`）のときだけ「エリア」の選択欄（総務／経理／営業／なし）を出し、変更するとすぐ保存する。
 - **ユーザー登録・編集**（`Admin/Users/Create.vue`・`Edit.vue`）: 選んだ会社がサンエー印刷のとき、権限レベルを「管理者／一般」の2択にし、担当の欄を出さない。役職は、全社共通＋サンエー印刷専用（本部長・副本部長）。旧ロールのユーザーは「一般」と表示し、選び直さなければロールは変わらない。
 - **管理者のタブ**（`AdminNavigationTabs.vue`）: サンエー印刷のときだけ「売上レポート利用設定」を出す（パソコン用のタブにも置くこと。スマホ用の一覧だけに入れて忘れない）。
+
+## 売上分析（サン・ブレーン）の経路の切り替え（2026-12-29）
+
+- `SalesAnalysisShell` が、分析の7画面でタブの下に `OrderChannelSwitch`（合計／サンエー印刷経由／独自受注）を出す。画面を足すときは、`supportsOrderChannels` を渡し、`CHANNEL_SWITCH_TABS` に加え、`salesApi` で読み込み、`watch(orderChannel, 再読み込み)` を付ける。
+- 経由・独自の内訳（列・積み上げグラフ）は `showChannelBreakdown`（合計のときだけ true）で出す。色は青＝経由、橙＝独自。
+- 左右比較は共通の切り替えを出さず、A・B ごとの選択欄を持つ。

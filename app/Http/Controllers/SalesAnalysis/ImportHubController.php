@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\SalesAnalysis\Concerns\ResolvesSalesAnalysisCompany;
 use App\Http\Controllers\SalesAnalysis\Concerns\ResolvesSalesAnalysisRoutePrefix;
 use App\Services\SalesAnalysis\SalesExpenses;
+use App\Services\SalesAnalysis\SalesOrderChannels;
 use Inertia\Inertia;
 
 /**
@@ -24,6 +25,7 @@ class ImportHubController extends Controller
         return Inertia::render('SalesAnalysis/ImportHub', [
             'routePrefix' => $this->salesAnalysisRoutePrefix(),
             'hasCompanySelected' => $companyId !== null,
+            'supportsDirectOrders' => $companyId !== null && SalesOrderChannels::supportsChannelsFor($companyId),
             'supportsExpenses' => $companyId !== null && SalesExpenses::supportsExpensesFor($companyId),
         ]);
     }

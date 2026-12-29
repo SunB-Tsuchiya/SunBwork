@@ -44,6 +44,23 @@ class SalesQueryService
         return $this;
     }
 
+    /** 集計する受注経路。all=合計 / standard=サンエー印刷経由だけ / direct=独自受注だけ（SBDIRECT_PLAN1.md §10） */
+    private string $channel = SalesOrderChannels::ALL;
+
+    /** 以降の集計を、選んだ受注経路だけにする（画面共通の「合計／経由／独自」の切り替え）。既定は合計 */
+    public function forChannel(string $channel): self
+    {
+        $this->channel = $channel;
+
+        return $this;
+    }
+
+    /** 経路ごとの内訳を出すか（1つの経路だけを見ているときは、内訳に意味がないので出さない） */
+    private function showsChannelBreakdown(): bool
+    {
+        return $this->channel === SalesOrderChannels::ALL && SalesOrderChannels::supportsChannelsFor($this->requireCompanyId());
+    }
+
     private function requireCompanyId(): int
     {
         if ($this->companyId === null) {
@@ -56,7 +73,16 @@ class SalesQueryService
     /** company_idスコープ済みのSalesActiveMonthクエリ起点 */
     private function scopedActiveMonths(): Builder
     {
-        return SalesActiveMonth::where('company_id', $this->requireCompanyId());
+        return SalesActiveMonth::where('company_id', $this->requireCompanyId())
+            ->when($this->channel !== SalesOrderChannels::ALL, fn ($q) => $q->where('order_channel', $this->channel));
+    }
+
+    /** sales_active_months との結合に、選んだ受注経路の条件を足す */
+    private function constrainChannel($join): void
+    {
+        if ($this->channel !== SalesOrderChannels::ALL) {
+            $join->where('sales_active_months.order_channel', $this->channel);
+        }
     }
 
     /** company_idスコープ済みのSalesImportクエリ起点 */
@@ -80,6 +106,7 @@ class SalesQueryService
                     ->on('sales_orders.sales_year', '=', 'sales_active_months.sales_year')
                     ->on('sales_orders.sales_month', '=', 'sales_active_months.sales_month')
                     ->where('sales_active_months.company_id', $companyId);
+                $this->constrainChannel($join);
 
                 is_array($departmentKey)
                     ? $join->whereIn('sales_active_months.department_key', $departmentKey)
@@ -624,8 +651,10 @@ class SalesQueryService
             ->map(function ($r) use ($totalAmountForShare) {
                 // Phase20: 呼び出し側がstandard_amount/direct_amountを付与している行だけ経路内訳を返す
                 // （未対応の行はnullのまま。他社・未対応画面でも安全に混在させられる）
-                $standardAmount = $r['standard_amount'] ?? null;
-                $directAmount = $r['direct_amount'] ?? null;
+                // 1つの経路だけを見ているときも、内訳の列を出さないよう null にする
+                $isSingleChannel = $this->channel !== SalesOrderChannels::ALL;
+                $standardAmount = $isSingleChannel ? null : ($r['standard_amount'] ?? null);
+                $directAmount = $isSingleChannel ? null : ($r['direct_amount'] ?? null);
 
                 return [
                     'label' => $r['label'],
@@ -996,7 +1025,7 @@ class SalesQueryService
             'comparison_year' => $year - 1,
             'comparison_mode' => $comparisonMode,
             'comparison_month_range' => $comparisonRange,
-            'supports_order_channels' => SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()),
+            'supports_order_channels' => $this->showsChannelBreakdown(),
             'kpi' => [
                 'period_amount' => $periodAmount,
                 'prior_period_amount' => $priorPeriodAmount,
@@ -1006,6 +1035,9 @@ class SalesQueryService
                 'prior_order_count' => $priorOrderCount,
                 'avg_order_amount' => $orderCount > 0 ? round($periodAmount / $orderCount, 2) : 0.0,
                 'unallocated_amount' => $unallocatedAmount,
+                // 独自受注のうち、部署を決められないもの（全部署のときだけ出る。SBDIRECT_PLAN1.md §4.2）
+                'unassigned_amount' => (float) array_sum(array_column(array_filter($monthlyCurrent), 'unassigned_amount')),
+                'unassigned_count' => (int) array_sum(array_column(array_filter($monthlyCurrent), 'unassigned_count')),
                 'full_prior_year_amount' => $fullPriorYearAmount,
                 'standard_amount' => $periodStandardAmount,
                 'direct_amount' => $periodDirectAmount,
@@ -1163,7 +1195,7 @@ class SalesQueryService
             'comparison_month_range' => $comparisonRange,
             'period_start' => ['year' => $startCalYear, 'month' => $startCalMonth],
             'period_end' => ['year' => $endCalYear, 'month' => $endCalMonth],
-            'supports_order_channels' => SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()),
+            'supports_order_channels' => $this->showsChannelBreakdown(),
             'kpi' => [
                 'period_amount' => $periodAmount,
                 'prior_period_amount' => $priorPeriodAmount,
@@ -1173,6 +1205,9 @@ class SalesQueryService
                 'prior_order_count' => $priorOrderCount,
                 'avg_order_amount' => $orderCount > 0 ? round($periodAmount / $orderCount, 2) : 0.0,
                 'unallocated_amount' => $unallocatedAmount,
+                // 独自受注のうち、部署を決められないもの（全部署のときだけ出る。SBDIRECT_PLAN1.md §4.2）
+                'unassigned_amount' => (float) array_sum(array_column(array_filter($monthlyCurrent), 'unassigned_amount')),
+                'unassigned_count' => (int) array_sum(array_column(array_filter($monthlyCurrent), 'unassigned_count')),
                 'full_prior_year_amount' => $fullPriorYearAmount,
                 'standard_amount' => $periodStandardAmount,
                 'direct_amount' => $periodDirectAmount,
@@ -1591,15 +1626,17 @@ class SalesQueryService
     {
         $firsts = [];
         $lasts = [];
-        foreach ($this->resolveDepartmentKeys($departmentKey) as $key) {
-            $row = $this->scopedActiveMonths()->where('department_key', $key)
-                ->selectRaw('MIN(sales_year * 12 + sales_month) as first_ord, MAX(sales_year * 12 + sales_month) as last_ord')
-                ->first();
-            if ($row === null || $row->first_ord === null) {
-                continue; // 登録のない部署は、判定の条件にしない
+        foreach ($this->knownDepartmentKeys($this->resolveDepartmentKeys($departmentKey)) as $key) {
+            // 経路（経由／独自）ごとに見る。片方だけ先の月まで登録されていると、もう片方の未登録の月を「売上なし」と
+            // 誤って判定してしまうため。登録のない部署・経路は行が無いので、判定の条件にならない
+            $rows = $this->scopedActiveMonths()->where('department_key', $key)
+                ->selectRaw('order_channel, MIN(sales_year * 12 + sales_month) as first_ord, MAX(sales_year * 12 + sales_month) as last_ord')
+                ->groupBy('order_channel')
+                ->get();
+            foreach ($rows as $row) {
+                $firsts[] = (int) $row->first_ord;
+                $lasts[] = (int) $row->last_ord;
             }
-            $firsts[] = (int) $row->first_ord;
-            $lasts[] = (int) $row->last_ord;
         }
 
         return $firsts === [] ? null : ['first' => max($firsts), 'last' => min($lasts)];
@@ -1646,10 +1683,28 @@ class SalesQueryService
         return $last;
     }
 
-    /** @return array<int, string> 'all'は企画・制作・オンデマンドの3部署に展開する */
+    /**
+     * 'all'は企画・制作・オンデマンドの3部署に展開する。サン・ブレーンでは、独自受注の「部署未定」も足す
+     * （全部署の合計にだけ入る。SBDIRECT_PLAN1.md §4.2）。登録状況の判定では knownDepartmentKeys() で外すこと。
+     *
+     * @return array<int, string>
+     */
     private function resolveDepartmentKeys(string $departmentKey): array
     {
-        return $departmentKey === 'all' ? SalesDepartments::enabledKeysFor($this->requireCompanyId()) : [$departmentKey];
+        if ($departmentKey !== 'all') {
+            return [$departmentKey];
+        }
+
+        $companyId = $this->requireCompanyId();
+        $keys = SalesDepartments::enabledKeysFor($companyId);
+
+        return SalesOrderChannels::supportsChannelsFor($companyId) ? [...$keys, SalesDepartments::UNASSIGNED] : $keys;
+    }
+
+    /** 登録状況を判定する部署（部署未定は、登録するものではないので除く） */
+    private function knownDepartmentKeys(array $departmentKeys): array
+    {
+        return array_values(array_diff($departmentKeys, [SalesDepartments::UNASSIGNED]));
     }
 
     // ==================================================================
@@ -1700,7 +1755,8 @@ class SalesQueryService
             return 'complete';
         }
 
-        return SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()) ? 'partial' : 'complete';
+        // 1つの経路だけを見ているときは、もう片方が未登録でも「一部未登録」にしない
+        return $this->showsChannelBreakdown() ? 'partial' : 'complete';
     }
 
     /**
@@ -1717,7 +1773,8 @@ class SalesQueryService
             return 'no_data';
         }
 
-        $states = $rows->groupBy(fn ($r) => "{$r->department_key}-{$r->sales_year}-{$r->sales_month}")
+        // 部署未定は独自受注にしか無いので、「経由が未登録」と誤って判定しないよう除く
+        $states = $rows->where('department_key', '!=', SalesDepartments::UNASSIGNED)->groupBy(fn ($r) => "{$r->department_key}-{$r->sales_year}-{$r->sales_month}")
             ->map(fn ($cellRows) => $this->registrationState($cellRows));
 
         return $states->contains('partial') ? 'partial' : 'complete';
@@ -1739,6 +1796,7 @@ class SalesQueryService
                     ->on('sales_orders.sales_month', '=', 'sales_active_months.sales_month')
                     ->where('sales_active_months.company_id', $companyId)
                     ->whereIn('sales_active_months.department_key', $departmentKeys);
+                $this->constrainChannel($join);
             })
             ->where('sales_orders.sales_year', $year)
             ->whereBetween('sales_orders.sales_month', [$startMonth, $endMonth]);
@@ -1794,9 +1852,16 @@ class SalesQueryService
             $standardAmount = 0.0;
             $directAmount = 0.0;
 
+            $unassignedAmount = 0.0;
+            $unassignedCount = 0;
+
             foreach ($rowsForMonth as $row) {
                 $totals = $orderTotals->get("{$row->sales_import_id}-{$month}");
                 if ($totals) {
+                    if ($row->department_key === SalesDepartments::UNASSIGNED) {
+                        $unassignedAmount += (float) $totals->total_amount;
+                        $unassignedCount += (int) $totals->order_count;
+                    }
                     $amount += (float) $totals->total_amount;
                     $orderCount += (int) $totals->order_count;
                     $unallocated += (float) $totals->total_unallocated_amount;
@@ -1813,18 +1878,21 @@ class SalesQueryService
                 $registeredDepartments[$row->department_key] = true;
             }
 
-            $registeredDepartments = array_values(array_intersect($departmentKeys, array_keys($registeredDepartments)));
+            $expectedDepartments = $this->knownDepartmentKeys($departmentKeys);
+            $registeredDepartments = array_values(array_intersect($expectedDepartments, array_keys($registeredDepartments)));
 
             $result[(int) $month] = [
                 'amount' => $amount,
                 'order_count' => $orderCount,
                 'unallocated_amount' => $unallocated,
+                'unassigned_amount' => $unassignedAmount,
+                'unassigned_count' => $unassignedCount,
                 'needs_review' => $needsReview,
                 'has_issue' => abs($unallocated) > 0.01,
                 'coverage' => [
                     'registered_departments' => $registeredDepartments,
-                    'expected_departments' => $departmentKeys,
-                    'is_complete' => count($registeredDepartments) === count($departmentKeys),
+                    'expected_departments' => $expectedDepartments,
+                    'is_complete' => count($registeredDepartments) === count($expectedDepartments),
                 ],
                 'standard_amount' => $standardAmount,
                 'direct_amount' => $directAmount,
@@ -2005,7 +2073,7 @@ class SalesQueryService
             'years_requested' => $yearsRequested,
             'years' => $years,
             'consolidate_clients' => $consolidateClients,
-            'supports_order_channels' => SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()),
+            'supports_order_channels' => $this->showsChannelBreakdown(),
             'yearly' => $yearly,
             'client_matrix' => $clientComparison['client_matrix'],
             'new_clients' => $clientComparison['new_clients'],
@@ -2286,8 +2354,22 @@ class SalesQueryService
     {
         $departmentKeys = $this->resolveDepartmentKeys($departmentKey);
 
-        $a = $this->resolveSideBySidePeriod($departmentKeys, $periodA);
-        $b = $this->resolveSideBySidePeriod($departmentKeys, $periodB);
+        // A・Bは、それぞれ別の受注経路を選べる（例: 同じ年の「経由」と「独自」を並べる）。
+        // 指定がなければ画面全体の選択（forChannel）に従う
+        $baseChannel = $this->channel;
+        $channelA = $periodA['channel'] ?? $baseChannel;
+        $channelB = $periodB['channel'] ?? $baseChannel;
+        $in = function (string $channel, Closure $query) use ($baseChannel) {
+            $this->channel = $channel;
+            try {
+                return $query();
+            } finally {
+                $this->channel = $baseChannel;
+            }
+        };
+
+        $a = $in($channelA, fn () => $this->resolveSideBySidePeriod($departmentKeys, $periodA));
+        $b = $in($channelB, fn () => $this->resolveSideBySidePeriod($departmentKeys, $periodB));
 
         $amountA = $a['figures']['amount'];
         $amountB = $b['figures']['amount'];
@@ -2299,8 +2381,8 @@ class SalesQueryService
         $diffAmount = ($amountA !== null && $amountB !== null) ? $amountB - $amountA : null;
         $diffRate = ($diffAmount !== null && $amountA > 0) ? round($diffAmount / $amountA * 100, 1) : null;
 
-        $clientsA = $a['range'] !== null ? $this->rangeOrdersGroupedByClient($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], $consolidateClients) : [];
-        $clientsB = $b['range'] !== null ? $this->rangeOrdersGroupedByClient($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], $consolidateClients) : [];
+        $clientsA = $a['range'] !== null ? $in($channelA, fn () => $this->rangeOrdersGroupedByClient($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], $consolidateClients)) : [];
+        $clientsB = $b['range'] !== null ? $in($channelB, fn () => $this->rangeOrdersGroupedByClient($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], $consolidateClients)) : [];
         $clientRows = collect($this->combineSideBySideRows($clientsA, $clientsB))
             ->map(fn ($row) => ['client_name' => $row['label'], ...array_diff_key($row, ['label' => null])])
             ->all();
@@ -2311,16 +2393,19 @@ class SalesQueryService
 
         // keyBy('label')で行全体（standard_amount/direct_amount込み）を保持する
         // （combineSideBySideRows()は配列値なら経路内訳も一緒に突き合わせる）
-        $categoriesA = $a['range'] !== null ? collect($this->periodDetailBreakdown($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], 'category'))->keyBy('label')->all() : [];
-        $categoriesB = $b['range'] !== null ? collect($this->periodDetailBreakdown($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], 'category'))->keyBy('label')->all() : [];
+        $categoriesA = $a['range'] !== null ? $in($channelA, fn () => collect($this->periodDetailBreakdown($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], 'category'))->keyBy('label')->all()) : [];
+        $categoriesB = $b['range'] !== null ? $in($channelB, fn () => collect($this->periodDetailBreakdown($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], 'category'))->keyBy('label')->all()) : [];
 
-        $itemsA = $a['range'] !== null ? collect($this->periodDetailBreakdown($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], 'item_name'))->keyBy('label')->all() : [];
-        $itemsB = $b['range'] !== null ? collect($this->periodDetailBreakdown($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], 'item_name'))->keyBy('label')->all() : [];
+        $itemsA = $a['range'] !== null ? $in($channelA, fn () => collect($this->periodDetailBreakdown($departmentKeys, $a['figures']['year'], $a['range'][0], $a['range'][1], 'item_name'))->keyBy('label')->all()) : [];
+        $itemsB = $b['range'] !== null ? $in($channelB, fn () => collect($this->periodDetailBreakdown($departmentKeys, $b['figures']['year'], $b['range'][0], $b['range'][1], 'item_name'))->keyBy('label')->all()) : [];
 
         return [
             'department_key' => $departmentKey,
             'consolidate_clients' => $consolidateClients,
-            'supports_order_channels' => SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()),
+            'supports_order_channels' => $channelA === SalesOrderChannels::ALL && $channelB === SalesOrderChannels::ALL
+                && SalesOrderChannels::supportsChannelsFor($this->requireCompanyId()),
+            'channel_a' => $channelA,
+            'channel_b' => $channelB,
             'period_a' => $a['figures'],
             'period_b' => $b['figures'],
             'diff' => [

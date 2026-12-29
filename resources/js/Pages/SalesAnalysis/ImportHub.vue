@@ -9,6 +9,7 @@ const props = defineProps({
     routePrefix: { type: String, required: true },
     hasCompanySelected: { type: Boolean, default: true },
     supportsExpenses: { type: Boolean, default: false },
+    supportsDirectOrders: { type: Boolean, default: false },
 });
 
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
@@ -27,6 +28,15 @@ const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
             >
                 <h3 class="text-sm font-semibold text-gray-900">年度別データの読み込み</h3>
                 <p class="mt-2 text-xs text-gray-500">月次・年次の売上データ（受注Excel）を部署別に取り込みます。</p>
+            </Link>
+
+            <Link
+                v-if="supportsDirectOrders"
+                :href="route(rn('direct_import.create'))"
+                class="block rounded-lg border border-gray-200 bg-white p-6 shadow hover:border-indigo-300 hover:shadow-md"
+            >
+                <h3 class="text-sm font-semibold text-gray-900">独自受注の読み込み</h3>
+                <p class="mt-2 text-xs text-gray-500">サン・ブレーンが直接受けた案件の売上を、受注の一覧と作業明細を合わせて取り込みます。</p>
             </Link>
 
             <Link

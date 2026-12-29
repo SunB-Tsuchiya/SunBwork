@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import { Link, router } from '@inertiajs/vue3';
-import axios from 'axios';
+import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import Chart from 'chart.js/auto';
 import { channelColors, useSalesChart } from '@/Composables/useSalesChart';
 import PeriodNavigator from '@/Components/SalesAnalysis/PeriodNavigator.vue';
@@ -29,6 +29,8 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+// 画面共通の「合計／経由／独自」の切り替え
+const { orderChannel, showChannelBreakdown } = useOrderChannel();
 
 const { yen, pct, pctClass } = useSalesChart();
 
@@ -90,8 +92,8 @@ const sparklineGeometry = computed(() => {
 // （実機フィードバック対応: 小さいトグルは分かりにくいとの指摘、2026-09-04）
 const currentFiscal = computed(() => summary.value?.fiscal_calendar ?? null);
 
-const refreshKey = computed(() => `${departmentKey.value}-${year.value}-${month.value}-${consolidateClients.value}`);
-const refreshKeyNoConsolidate = computed(() => `${departmentKey.value}-${year.value}-${month.value}`);
+const refreshKey = computed(() => `${departmentKey.value}-${year.value}-${month.value}-${consolidateClients.value}-${orderChannel.value}`);
+const refreshKeyNoConsolidate = computed(() => `${departmentKey.value}-${year.value}-${month.value}-${orderChannel.value}`);
 
 // --- URLクエリ同期（Inertia再訪問はせず、リロード・深いリンク・画面間移動用に反映するだけ） ---
 const syncQueryString = () => {
@@ -111,11 +113,11 @@ const fetchCore = async () => {
 
     try {
         const [summaryRes, trendRes, historyRes] = await Promise.all([
-            axios.get(route(rn('api.summary')), { params }),
+            salesApi.get(route(rn('api.summary')), { params }),
             // 13ヶ月推移グラフは削除したため、当月カードのsparkline用に直近6ヶ月分だけ取得する
             // （実機フィードバック対応、2026-09-04）
-            axios.get(route(rn('api.trend')), { params: { ...params, months: 6 } }),
-            axios.get(route(rn('api.same_month_history')), { params: { ...params, years: 5 } }),
+            salesApi.get(route(rn('api.trend')), { params: { ...params, months: 6 } }),
+            salesApi.get(route(rn('api.same_month_history')), { params: { ...params, years: 5 } }),
         ]);
 
         summary.value = summaryRes.data;
@@ -139,7 +141,7 @@ const searchProducts = async () => {
     }
     productSearching.value = true;
     try {
-        const response = await axios.get(route(rn('api.products')), {
+        const response = await salesApi.get(route(rn('api.products')), {
             params: { department_key: departmentKey.value, year: year.value, month: month.value, keyword: productKeyword.value },
         });
         productResults.value = response.data.orders;
@@ -152,7 +154,7 @@ const searchProducts = async () => {
 
 // --- 期間ナビゲーター操作 ---
 const goLatest = async () => {
-    const response = await axios.get(route(rn('api.latest_period')), { params: { department_key: departmentKey.value } });
+    const response = await salesApi.get(route(rn('api.latest_period')), { params: { department_key: departmentKey.value } });
     if (response.data.latest) {
         year.value = response.data.latest.year;
         month.value = response.data.latest.month;
@@ -176,7 +178,7 @@ const renderSameMonthChart = () => {
 
     const avg = same3yrAvg.value?.average ?? null;
 
-    const barDatasets = props.supportsOrderChannels
+    const barDatasets = showChannelBreakdown.value
         ? [
             { type: 'bar', label: 'サンエー印刷経由', data: sameMonthHistory.value.map((r) => r.standard_amount), backgroundColor: channelColors.standard, stack: 'amount' },
             { type: 'bar', label: '独自受注', data: sameMonthHistory.value.map((r) => r.direct_amount), backgroundColor: channelColors.direct, stack: 'amount' },
@@ -204,8 +206,8 @@ const renderSameMonthChart = () => {
             responsive: true,
             plugins: { legend: { display: true, position: 'bottom' } },
             scales: {
-                x: { stacked: props.supportsOrderChannels },
-                y: { stacked: props.supportsOrderChannels, beginAtZero: true, ticks: { callback: (v) => `¥${Number(v).toLocaleString()}` } },
+                x: { stacked: showChannelBreakdown.value },
+                y: { stacked: showChannelBreakdown.value, beginAtZero: true, ticks: { callback: (v) => `¥${Number(v).toLocaleString()}` } },
             },
             onClick: (evt, elements) => {
                 if (!elements.length) return;
@@ -220,7 +222,7 @@ const renderClientChart = (rows) => {
     if (!clientChartRef.value) return;
     if (clientChartInstance) clientChartInstance.destroy();
 
-    const hasChannelData = props.supportsOrderChannels && rows.some((r) => r.standard_amount !== null && r.standard_amount !== undefined);
+    const hasChannelData = showChannelBreakdown.value && rows.some((r) => r.standard_amount !== null && r.standard_amount !== undefined);
 
     clientChartInstance = new Chart(clientChartRef.value.getContext('2d'), {
         type: 'bar',
@@ -247,7 +249,7 @@ const renderClientChart = (rows) => {
 
 // --- 内訳パネル（得意先/分類/項目）のAPI呼び出し ---
 const fetchClientsPage = async (params) => {
-    const response = await axios.get(route(rn('api.clients')), {
+    const response = await salesApi.get(route(rn('api.clients')), {
         params: {
             department_key: departmentKey.value,
             year: year.value,
@@ -265,7 +267,7 @@ const fetchClientsPage = async (params) => {
 };
 
 const fetchBreakdownPage = (dimension) => async (params) => {
-    const response = await axios.get(route(rn(dimension === 'category' ? 'api.categories' : 'api.items')), {
+    const response = await salesApi.get(route(rn(dimension === 'category' ? 'api.categories' : 'api.items')), {
         params: {
             department_key: departmentKey.value,
             year: year.value,
@@ -316,6 +318,7 @@ watch([departmentKey, year, month], () => {
 watch(consolidateClients, fetchCore);
 watch(same3yrAvg, () => nextTick().then(renderSameMonthChart));
 
+watch(orderChannel, fetchCore);
 onMounted(() => {
     if (props.hasAnyData) fetchCore();
 });
@@ -425,12 +428,12 @@ onMounted(() => {
                         >
                             未配賦額: {{ yen(summary.monthly.current.total_unallocated_amount) }}
                         </p>
-                        <p v-if="supportsOrderChannels && summary.monthly.current" class="mt-1 text-xs">
+                        <p v-if="showChannelBreakdown && summary.monthly.current" class="mt-1 text-xs">
                             <span class="text-blue-700">サンエー印刷経由 {{ yen(summary.monthly.current.standard_amount) }}</span>
                             ／
                             <span class="text-orange-700">独自受注 {{ yen(summary.monthly.current.direct_amount) }}</span>
                         </p>
-                        <p v-if="supportsOrderChannels && summary.monthly.current?.registration === 'partial'" class="mt-1 text-xs font-semibold text-purple-600">
+                        <p v-if="showChannelBreakdown && summary.monthly.current?.registration === 'partial'" class="mt-1 text-xs font-semibold text-purple-600">
                             ⚠ 一部未登録（片方の経路のみ登録済み）
                         </p>
                     </div>

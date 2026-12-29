@@ -10,6 +10,7 @@ use App\Models\Sales\SalesAuditLog;
 use App\Services\SalesAnalysis\SalesAttentionService;
 use App\Services\SalesAnalysis\SalesDepartments;
 use App\Services\SalesAnalysis\SalesExportService;
+use App\Services\SalesAnalysis\SalesOrderChannels;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
@@ -41,6 +42,7 @@ class AttentionController extends Controller
                 'initialDepartmentKey' => null,
                 'initialYear' => (int) now()->format('Y'),
                 'hasAnyData' => false,
+                'supportsOrderChannels' => false,
                 'dormantOptions' => SalesAttentionService::DORMANT_MONTHS,
             ]);
         }
@@ -72,6 +74,7 @@ class AttentionController extends Controller
             'initialDepartmentKey' => $departmentKey,
             'initialYear' => (int) $year,
             'hasAnyData' => SalesActiveMonth::where('company_id', $companyId)->whereIn('department_key', $keys)->exists(),
+            'supportsOrderChannels' => SalesOrderChannels::supportsChannelsFor($companyId),
             'dormantOptions' => SalesAttentionService::DORMANT_MONTHS,
         ]);
     }
@@ -80,7 +83,7 @@ class AttentionController extends Controller
     {
         $data = $this->validated($request);
 
-        return response()->json($this->service->forCompany($data['company_id'])->summary(
+        return response()->json($this->service->forCompany($data['company_id'])->forChannel($this->requestedOrderChannel($data['company_id']))->summary(
             $data['department_key'], (int) $data['year'], (bool) ($data['consolidate_clients'] ?? false), (int) ($data['dormant_months'] ?? 6),
         ));
     }
@@ -94,9 +97,9 @@ class AttentionController extends Controller
         $dormantMonths = (int) ($data['dormant_months'] ?? 6);
         $consolidate = (bool) ($data['consolidate_clients'] ?? false);
 
-        $built = $this->exportService->forCompany($data['company_id'])->attentionWorkbook($departmentKey, $year, $consolidate, $dormantMonths);
+        $built = $this->exportService->forCompany($data['company_id'])->forChannel($this->requestedOrderChannel($data['company_id']))->attentionWorkbook($departmentKey, $year, $consolidate, $dormantMonths);
         $departmentLabel = $departmentKey === 'all' ? '全部署合計' : (SalesDepartments::labelForKey($data['company_id'], $departmentKey) ?? $departmentKey);
-        $filename = "注目ポイント_{$departmentLabel}_{$year}年_休眠{$dormantMonths}か月.xlsx";
+        $filename = "注目ポイント_{$departmentLabel}_{$year}年_休眠{$dormantMonths}か月{$this->channelSuffix($data['company_id'])}.xlsx";
 
         ob_start();
         (new Xlsx($built['spreadsheet']))->save('php://output');

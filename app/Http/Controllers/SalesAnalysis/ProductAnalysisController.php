@@ -81,7 +81,7 @@ class ProductAnalysisController extends Controller
     public function rankingPanel(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
@@ -113,7 +113,7 @@ class ProductAnalysisController extends Controller
     public function detail(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
@@ -138,7 +138,7 @@ class ProductAnalysisController extends Controller
     public function yearOverYear(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],

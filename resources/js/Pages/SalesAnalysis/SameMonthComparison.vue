@@ -2,7 +2,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import { Link } from '@inertiajs/vue3';
-import axios from 'axios';
+import { salesApi, useOrderChannel } from '@/Composables/useOrderChannel';
 import Chart from 'chart.js/auto';
 import PeriodNavigator from '@/Components/SalesAnalysis/PeriodNavigator.vue';
 import { channelColors } from '@/Composables/useSalesChart';
@@ -21,6 +21,8 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+// 画面共通の「合計／経由／独自」の切り替え
+const { orderChannel, showChannelBreakdown } = useOrderChannel();
 
 const departmentKey = ref(props.initialDepartmentKey);
 const month = ref(props.initialMonth);
@@ -51,7 +53,7 @@ const renderYearlyChart = () => {
         type: 'bar',
         data: {
             labels: summary.value.yearly.map((y) => `${y.year}年`),
-            datasets: props.supportsOrderChannels
+            datasets: showChannelBreakdown.value
                 ? [
                     { label: 'サンエー印刷経由', data: summary.value.yearly.map((y) => y.standard_amount), backgroundColor: channelColors.standard, stack: 'amount' },
                     { label: '独自受注', data: summary.value.yearly.map((y) => y.direct_amount), backgroundColor: channelColors.direct, stack: 'amount' },
@@ -67,10 +69,10 @@ const renderYearlyChart = () => {
         },
         options: {
             responsive: true,
-            plugins: { legend: { display: props.supportsOrderChannels, position: 'bottom' } },
+            plugins: { legend: { display: showChannelBreakdown.value, position: 'bottom' } },
             scales: {
-                x: { stacked: props.supportsOrderChannels },
-                y: { stacked: props.supportsOrderChannels, beginAtZero: true, ticks: { callback: (v) => `¥${Number(v).toLocaleString()}` } },
+                x: { stacked: showChannelBreakdown.value },
+                y: { stacked: showChannelBreakdown.value, beginAtZero: true, ticks: { callback: (v) => `¥${Number(v).toLocaleString()}` } },
             },
         },
     });
@@ -81,7 +83,7 @@ const fetchSummary = async () => {
     errorMessage.value = '';
 
     try {
-        const response = await axios.get(route(rn('api.same_month_comparison')), {
+        const response = await salesApi.get(route(rn('api.same_month_comparison')), {
             params: {
                 department_key: departmentKey.value,
                 month: month.value,
@@ -109,7 +111,7 @@ const yearStateLabel = (y) => {
 const yearRowClass = (y) => (y.state === 'future' || y.state === 'no_data' ? 'text-gray-400' : 'text-gray-900');
 
 const goLatest = async () => {
-    const response = await axios.get(route(rn('api.same_month_comparison.latest_period')), { params: { department_key: departmentKey.value } });
+    const response = await salesApi.get(route(rn('api.same_month_comparison.latest_period')), { params: { department_key: departmentKey.value } });
     if (response.data.latest) month.value = response.data.latest.month;
 };
 
@@ -125,6 +127,7 @@ watch([departmentKey, month], () => {
     fetchSummary();
 });
 watch([yearsRequested, consolidateClients], fetchSummary);
+watch(orderChannel, fetchSummary);
 onMounted(() => {
     if (props.hasAnyData) fetchSummary();
 });
@@ -195,7 +198,7 @@ onMounted(() => {
                                     <th class="py-1 text-right">増減率</th>
                                     <th class="py-1 text-right">受注件数</th>
                                     <th class="py-1 text-right">1案件平均</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-blue-700">サンエー印刷経由</th>
                                         <th class="py-1 text-right text-orange-700">独自受注</th>
                                     </template>
@@ -208,7 +211,7 @@ onMounted(() => {
                                         <span v-if="y.needs_review" title="複数回取込あり">⚠</span>
                                         <span v-if="y.has_issue" title="未配賦額あり">🔺</span>
                                         <span
-                                            v-if="supportsOrderChannels && y.registration === 'partial'"
+                                            v-if="showChannelBreakdown && y.registration === 'partial'"
                                             class="rounded bg-purple-100 px-1 text-[10px] font-semibold text-purple-700"
                                             title="サンエー印刷経由/独自受注の片方のみ登録済み"
                                         >一部未登録</span>
@@ -219,7 +222,7 @@ onMounted(() => {
                                     <td class="py-1 text-right" :class="pctClass(y.prior_year_rate)">{{ y.prior_year_rate !== null ? pct(y.prior_year_rate) : '—' }}</td>
                                     <td class="py-1 text-right">{{ y.order_count ?? '—' }}</td>
                                     <td class="py-1 text-right">{{ yen(y.avg_order_amount) }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-blue-700">{{ y.standard_amount !== null ? yen(y.standard_amount) : '—' }}</td>
                                         <td class="py-1 text-right text-orange-700">{{ y.direct_amount !== null ? yen(y.direct_amount) : '—' }}</td>
                                     </template>

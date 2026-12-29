@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\SalesAnalysis\Concerns;
 
+use App\Services\SalesAnalysis\SalesOrderChannels;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -37,5 +38,33 @@ trait ResolvesSalesAnalysisCompany
         abort_if($companyId === null, 422, '会社が選択されていません。画面右上の会社切替から選択してください。');
 
         return $companyId;
+    }
+
+    /**
+     * 画面共通の「合計／サンエー印刷経由／独自受注」の選択（クエリの order_channel）。なければ合計。
+     * 経路の区別を持たない会社では、常に合計として扱う。
+     */
+    protected function requestedOrderChannel(int $companyId): string
+    {
+        if (! SalesOrderChannels::supportsChannelsFor($companyId)) {
+            return SalesOrderChannels::ALL;
+        }
+
+        $channel = request()->query('order_channel', SalesOrderChannels::ALL);
+        abort_unless(
+            is_string($channel) && ($channel === SalesOrderChannels::ALL || SalesOrderChannels::isValidChannel($channel)),
+            422,
+            '受注経路の指定が正しくありません。'
+        );
+
+        return $channel;
+    }
+
+    /** Excel出力のファイル名に付ける受注経路（合計のときは付けない） */
+    protected function channelSuffix(int $companyId): string
+    {
+        $channel = $this->requestedOrderChannel($companyId);
+
+        return $channel === SalesOrderChannels::ALL ? '' : '_' . SalesOrderChannels::label($channel);
     }
 }

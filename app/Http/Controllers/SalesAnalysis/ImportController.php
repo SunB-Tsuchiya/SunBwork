@@ -62,9 +62,23 @@ class ImportController extends Controller
                 return response()->json([
                     'valid' => false,
                     'errors' => [
-                        'ファイル名が命名規則と一致しません（例: 企画_2026年08月.xlsx / 企画_2026年08月_独自.xlsx）。'
+                        'ファイル名が命名規則と一致しません（例: 企画_2026年08月.xlsx）。'
                         . 'ファイル名を規則どおりに修正してから再度アップロードしてください。',
                     ],
+                    'invalid_orders' => [],
+                    'excluded_orders' => [],
+                    'warnings' => [],
+                    'summary' => null,
+                    'diff' => [],
+                    'preview_token' => null,
+                ], 422);
+            }
+
+            // 独自受注は、受注の一覧（SB独自_2026.xlsx）と組み合わせないと金額も月も決まらない（SBDIRECT_PLAN1.md §6）
+            if ($parsed['order_channel'] === SalesOrderChannels::DIRECT) {
+                return response()->json([
+                    'valid' => false,
+                    'errors' => ['独自受注のファイルは、「Excel取込」の「独自受注の読み込み」から取り込んでください。'],
                     'invalid_orders' => [],
                     'excluded_orders' => [],
                     'warnings' => [],

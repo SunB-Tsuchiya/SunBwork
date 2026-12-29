@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import SalesAnalysisShell from '@/Components/SalesAnalysis/SalesAnalysisShell.vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
+import { ORDER_CHANNELS, orderChannelLabel, useOrderChannel } from '@/Composables/useOrderChannel';
 
 const props = defineProps({
     routePrefix: { type: String, required: true },
@@ -15,6 +16,15 @@ const props = defineProps({
 
 // 売上分析ルートは superadmin/admin/clerk の各ロールグループ内に複製登録されている
 const rn = (name) => `${props.routePrefix}.sales_analysis.${name}`;
+
+// A・Bで別々に受注経路を選べる（例: 同じ年の「経由」と「独自」を並べる）。最初は、他の画面で選んでいるものに合わせる
+const { orderChannel } = useOrderChannel();
+const initialChannel = props.supportsOrderChannels ? orderChannel.value : 'all';
+const channelA = ref(initialChannel);
+const channelB = ref(initialChannel);
+// 経由・独自の内訳は、A・Bとも合計を見ているときだけ出す
+const showChannelBreakdown = computed(() => props.supportsOrderChannels && channelA.value === 'all' && channelB.value === 'all');
+const channelNote = (value) => (props.supportsOrderChannels && !showChannelBreakdown.value ? `（${orderChannelLabel(value)}）` : '');
 
 const monthLabels = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 const nowYear = new Date().getFullYear();
@@ -68,6 +78,10 @@ const fetchSummary = async () => {
         'period_b[type]': periodB.type,
         'period_b[year]': periodB.year,
     };
+    if (props.supportsOrderChannels) {
+        params['period_a[channel]'] = channelA.value;
+        params['period_b[channel]'] = channelB.value;
+    }
     if (periodA.type === 'month') params['period_a[month]'] = periodA.month;
     if (periodB.type === 'month') params['period_b[month]'] = periodB.month;
 
@@ -89,7 +103,7 @@ const periodLengthMismatch = computed(() => {
     return a.registered_month_count !== b.registered_month_count;
 });
 
-watch([departmentKey, consolidateClients, mode, yearA, yearB, monthYearA, monthA, monthYearB, monthB], fetchSummary);
+watch([departmentKey, consolidateClients, mode, channelA, channelB, yearA, yearB, monthYearA, monthA, monthYearB, monthB], fetchSummary);
 fetchSummary();
 </script>
 
@@ -170,6 +184,16 @@ fetchSummary();
                             同月前年にする
                         </button>
                     </div>
+                    <div v-if="supportsOrderChannels" class="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                        <span class="text-xs font-medium text-gray-500">表示する売上</span>
+                        <label class="flex items-center gap-2"><span class="text-xs font-semibold text-gray-500">A</span>
+                            <select v-model="channelA" class="rounded-md border-gray-300 text-sm shadow-sm"><option v-for="c in ORDER_CHANNELS" :key="c.value" :value="c.value">{{ c.label }}</option></select>
+                        </label>
+                        <span class="text-gray-400">対</span>
+                        <label class="flex items-center gap-2"><span class="text-xs font-semibold text-gray-500">B</span>
+                            <select v-model="channelB" class="rounded-md border-gray-300 text-sm shadow-sm"><option v-for="c in ORDER_CHANNELS" :key="c.value" :value="c.value">{{ c.label }}</option></select>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -180,13 +204,13 @@ fetchSummary();
                 <!-- KPI -->
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div class="rounded bg-white p-4 shadow">
-                        <p class="text-xs text-gray-500">A: {{ summary.period_a.label }}</p>
+                        <p class="text-xs text-gray-500">A: {{ summary.period_a.label }}{{ channelNote(summary.channel_a) }}</p>
                         <p class="mt-1 text-xl font-bold text-gray-900">{{ yen(summary.period_a.amount) }}</p>
                         <p class="text-xs text-gray-400">
                             {{ summary.period_a.order_count ?? '—' }}件 / 平均{{ yen(summary.period_a.avg_order_amount) }}
                             <span v-if="summary.period_a.type === 'year'">（{{ summary.period_a.registered_month_count }}/{{ summary.period_a.total_month_count }}ヶ月）</span>
                         </p>
-                        <p v-if="supportsOrderChannels" class="mt-1 text-xs">
+                        <p v-if="showChannelBreakdown" class="mt-1 text-xs">
                             <span class="text-blue-700">経由 {{ yen(summary.period_a.standard_amount) }}</span>
                             ／
                             <span class="text-orange-700">独自 {{ yen(summary.period_a.direct_amount) }}</span>
@@ -194,13 +218,13 @@ fetchSummary();
                         </p>
                     </div>
                     <div class="rounded bg-white p-4 shadow">
-                        <p class="text-xs text-gray-500">B: {{ summary.period_b.label }}</p>
+                        <p class="text-xs text-gray-500">B: {{ summary.period_b.label }}{{ channelNote(summary.channel_b) }}</p>
                         <p class="mt-1 text-xl font-bold text-gray-900">{{ yen(summary.period_b.amount) }}</p>
                         <p class="text-xs text-gray-400">
                             {{ summary.period_b.order_count ?? '—' }}件 / 平均{{ yen(summary.period_b.avg_order_amount) }}
                             <span v-if="summary.period_b.type === 'year'">（{{ summary.period_b.registered_month_count }}/{{ summary.period_b.total_month_count }}ヶ月）</span>
                         </p>
-                        <p v-if="supportsOrderChannels" class="mt-1 text-xs">
+                        <p v-if="showChannelBreakdown" class="mt-1 text-xs">
                             <span class="text-blue-700">経由 {{ yen(summary.period_b.standard_amount) }}</span>
                             ／
                             <span class="text-orange-700">独自 {{ yen(summary.period_b.direct_amount) }}</span>
@@ -214,7 +238,7 @@ fetchSummary();
                             <span class="text-sm">{{ summary.diff.rate !== null ? `(${pct(summary.diff.rate)})` : '' }}</span>
                         </p>
                         <p class="text-xs text-gray-400">受注 {{ summary.diff.order_count !== null ? (summary.diff.order_count > 0 ? '+' : '') + summary.diff.order_count : '—' }}件</p>
-                        <p v-if="supportsOrderChannels" class="mt-1 text-xs">
+                        <p v-if="showChannelBreakdown" class="mt-1 text-xs">
                             <span class="text-blue-700">経由差 {{ summary.diff.standard_amount !== null ? yen(summary.diff.standard_amount) : '—' }}</span>
                             ／
                             <span class="text-orange-700">独自差 {{ summary.diff.direct_amount !== null ? yen(summary.diff.direct_amount) : '—' }}</span>
@@ -240,7 +264,7 @@ fetchSummary();
                                     <th class="py-1 text-right">Bの金額</th>
                                     <th class="py-1 text-right">差額</th>
                                     <th class="py-1 text-right">増減率</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-blue-700">A経由/独自</th>
                                         <th class="py-1 text-right text-orange-700">B経由/独自</th>
                                     </template>
@@ -253,7 +277,7 @@ fetchSummary();
                                     <td class="py-1 text-right">{{ yen(c.amount_b) }}</td>
                                     <td class="py-1 text-right" :class="pctClass(c.rate)">{{ yen(c.diff) }}</td>
                                     <td class="py-1 text-right" :class="pctClass(c.rate)">{{ c.rate !== null ? pct(c.rate) : (c.amount_a === 0 ? '新規' : '—') }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-[11px]">
                                             <span class="text-blue-700">{{ yen(c.standard_amount_a) }}</span>/<span class="text-orange-700">{{ yen(c.direct_amount_a) }}</span>
                                         </td>
@@ -284,7 +308,7 @@ fetchSummary();
                                     <th class="py-1 text-right">A</th>
                                     <th class="py-1 text-right">B</th>
                                     <th class="py-1 text-right">増減率</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-[11px]">A経由/独自</th>
                                         <th class="py-1 text-right text-[11px]">B経由/独自</th>
                                     </template>
@@ -296,7 +320,7 @@ fetchSummary();
                                     <td class="py-1 text-right">{{ yen(row.amount_a) }}</td>
                                     <td class="py-1 text-right">{{ yen(row.amount_b) }}</td>
                                     <td class="py-1 text-right" :class="pctClass(row.rate)">{{ row.rate !== null ? pct(row.rate) : '—' }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-[11px]"><span class="text-blue-700">{{ yen(row.standard_amount_a) }}</span>/<span class="text-orange-700">{{ yen(row.direct_amount_a) }}</span></td>
                                         <td class="py-1 text-right text-[11px]"><span class="text-blue-700">{{ yen(row.standard_amount_b) }}</span>/<span class="text-orange-700">{{ yen(row.direct_amount_b) }}</span></td>
                                     </template>
@@ -313,7 +337,7 @@ fetchSummary();
                                     <th class="py-1 text-right">A</th>
                                     <th class="py-1 text-right">B</th>
                                     <th class="py-1 text-right">増減率</th>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <th class="py-1 text-right text-[11px]">A経由/独自</th>
                                         <th class="py-1 text-right text-[11px]">B経由/独自</th>
                                     </template>
@@ -325,7 +349,7 @@ fetchSummary();
                                     <td class="py-1 text-right">{{ yen(row.amount_a) }}</td>
                                     <td class="py-1 text-right">{{ yen(row.amount_b) }}</td>
                                     <td class="py-1 text-right" :class="pctClass(row.rate)">{{ row.rate !== null ? pct(row.rate) : '—' }}</td>
-                                    <template v-if="supportsOrderChannels">
+                                    <template v-if="showChannelBreakdown">
                                         <td class="py-1 text-right text-[11px]"><span class="text-blue-700">{{ yen(row.standard_amount_a) }}</span>/<span class="text-orange-700">{{ yen(row.direct_amount_a) }}</span></td>
                                         <td class="py-1 text-right text-[11px]"><span class="text-blue-700">{{ yen(row.standard_amount_b) }}</span>/<span class="text-orange-700">{{ yen(row.direct_amount_b) }}</span></td>
                                     </template>

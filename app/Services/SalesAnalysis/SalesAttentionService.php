@@ -35,6 +35,14 @@ class SalesAttentionService
         return $this;
     }
 
+    /** 合計／経由／独自の切り替え（SalesQueryService::forChannel と同じ） */
+    public function forChannel(string $channel): self
+    {
+        $this->queryService->forChannel($channel);
+
+        return $this;
+    }
+
     /**
      * @param  ?int  $limit  新規・休眠の一覧の最大件数（null = 全件。Excel出力用）
      * @return array<string, mixed>

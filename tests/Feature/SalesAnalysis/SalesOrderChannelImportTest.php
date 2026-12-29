@@ -97,95 +97,29 @@ class SalesOrderChannelImportTest extends TestCase
         $this->assertNotNull($active);
     }
 
-    public function test_direct_suffix_filename_is_confirmed_with_direct_channel()
+    /** 独自受注は受注の一覧と組み合わせる専用画面（SBDIRECT_PLAN1.md）で取り込む。ここでは保存せず案内する */
+    public function test_direct_file_is_rejected_with_guidance_to_the_direct_import_screen()
     {
         $this->markCompanyAsSunbrain();
         $superadmin = User::factory()->create(['user_role' => 'superadmin']);
 
-        $preview = $this->upload(
-            $superadmin,
-            '企画_2026年08月_独自.xlsx',
-            [$this->orderRow('9100002', '2026/08/10')],
-            $this->monthlyTitle('企画', 2026, 8)
-        );
+        $preview = $this->upload($superadmin, '企画_2026年08月_独自.xlsx', [$this->orderRow('9100002', '2026/08/10')], $this->monthlyTitle('企画', 2026, 8));
 
-        $this->assertTrue($preview['valid']);
-        $this->assertSame('direct', $preview['order_channel']);
-
-        $store = $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), [
-            'preview_token' => $preview['preview_token'],
-        ])->json();
-
-        $this->assertSame('direct', $store['order_channel']);
-
-        $active = SalesActiveMonth::where('company_id', $this->salesTestCompanyId())
-            ->where('department_key', 'planning')->where('sales_year', 2026)->where('sales_month', 8)
-            ->where('order_channel', 'direct')->first();
-        $this->assertNotNull($active);
+        $this->assertFalse($preview['valid']);
+        $this->assertNull($preview['preview_token']);
+        $this->assertStringContainsString('独自受注の読み込み', $preview['errors'][0]);
     }
 
-    public function test_standard_and_direct_coexist_and_reimport_does_not_affect_other_channel()
+    public function test_same_order_number_is_rejected_in_another_month_of_the_same_channel()
     {
         $this->markCompanyAsSunbrain();
         $superadmin = User::factory()->create(['user_role' => 'superadmin']);
 
-        // ① サンエー印刷経由を取込
-        $standardPreview = $this->upload($superadmin, '企画_2026年08月.xlsx', [$this->orderRow('9100010', '2026/08/10', 1000)], $this->monthlyTitle('企画', 2026, 8));
-        $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $standardPreview['preview_token']]);
+        $first = $this->upload($superadmin, '企画_2026年08月.xlsx', [$this->orderRow('9100020', '2026/08/10')], $this->monthlyTitle('企画', 2026, 8));
+        $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $first['preview_token']]);
 
-        $standardActive = SalesActiveMonth::where('company_id', $this->salesTestCompanyId())
-            ->where('department_key', 'planning')->where('sales_year', 2026)->where('sales_month', 8)
-            ->where('order_channel', 'standard')->first();
-        $standardImportIdBefore = $standardActive->sales_import_id;
-
-        // ② 独自受注を取込（同じ会社・部署・年月）
-        $directPreview = $this->upload($superadmin, '企画_2026年08月_独自.xlsx', [$this->orderRow('9100011', '2026/08/12', 500)], $this->monthlyTitle('企画', 2026, 8));
-        $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $directPreview['preview_token']]);
-
-        // 両経路が同時にactiveとして存在できる（PLAN Phase20 受入基準）
-        $this->assertDatabaseHas('sales_active_months', [
-            'company_id' => $this->salesTestCompanyId(), 'department_key' => 'planning',
-            'sales_year' => 2026, 'sales_month' => 8, 'order_channel' => 'standard',
-        ], 'sales');
-        $this->assertDatabaseHas('sales_active_months', [
-            'company_id' => $this->salesTestCompanyId(), 'department_key' => 'planning',
-            'sales_year' => 2026, 'sales_month' => 8, 'order_channel' => 'direct',
-        ], 'sales');
-
-        // ③ 独自受注を再取込（版2）。standardのactive pointerは変わらない
-        $directReimport = $this->upload($superadmin, '企画_2026年08月_独自.xlsx', [$this->orderRow('9100011', '2026/08/12', 600)], $this->monthlyTitle('企画', 2026, 8));
-        $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $directReimport['preview_token']]);
-
-        $standardActiveAfter = SalesActiveMonth::where('company_id', $this->salesTestCompanyId())
-            ->where('department_key', 'planning')->where('sales_year', 2026)->where('sales_month', 8)
-            ->where('order_channel', 'standard')->first();
-        $this->assertSame($standardImportIdBefore, $standardActiveAfter->sales_import_id);
-
-        $directActiveAfter = SalesActiveMonth::where('company_id', $this->salesTestCompanyId())
-            ->where('department_key', 'planning')->where('sales_year', 2026)->where('sales_month', 8)
-            ->where('order_channel', 'direct')->first();
-        $directImport = SalesImport::find($directActiveAfter->sales_import_id);
-        $this->assertSame(2, $directImport->version);
-    }
-
-    public function test_same_order_number_is_allowed_across_channels_but_not_within_same_channel_other_month()
-    {
-        $this->markCompanyAsSunbrain();
-        $superadmin = User::factory()->create(['user_role' => 'superadmin']);
-
-        // standard 8月に受注No 9100020
-        $standardPreview = $this->upload($superadmin, '企画_2026年08月.xlsx', [$this->orderRow('9100020', '2026/08/10')], $this->monthlyTitle('企画', 2026, 8));
-        $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $standardPreview['preview_token']]);
-
-        // direct 8月に同じ受注No 9100020（経路が違うので許可される）
-        $directPreview = $this->upload($superadmin, '企画_2026年08月_独自.xlsx', [$this->orderRow('9100020', '2026/08/11')], $this->monthlyTitle('企画', 2026, 8));
-        $this->assertTrue($directPreview['valid']);
-        $directStore = $this->actingAs($superadmin)->post(route('superadmin.sales_analysis.import.store'), ['preview_token' => $directPreview['preview_token']])->json();
-        $this->assertSame('direct', $directStore['order_channel'] ?? null);
-
-        // standard 9月に同じ受注No 9100020（同一経路内の他月重複なので拒否される）
-        $duplicatePreview = $this->upload($superadmin, '企画_2026年09月.xlsx', [$this->orderRow('9100020', '2026/09/10')], $this->monthlyTitle('企画', 2026, 9));
-        $this->assertFalse($duplicatePreview['valid']);
+        $duplicate = $this->upload($superadmin, '企画_2026年09月.xlsx', [$this->orderRow('9100020', '2026/09/10')], $this->monthlyTitle('企画', 2026, 9));
+        $this->assertFalse($duplicate['valid']);
     }
 
     public function test_malformed_filename_is_rejected_without_manual_fallback()

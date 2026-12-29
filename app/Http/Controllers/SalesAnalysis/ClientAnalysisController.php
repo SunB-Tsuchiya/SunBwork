@@ -83,7 +83,7 @@ class ClientAnalysisController extends Controller
     public function rankingPanel(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
@@ -116,7 +116,7 @@ class ClientAnalysisController extends Controller
     public function ranking(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
@@ -142,7 +142,7 @@ class ClientAnalysisController extends Controller
     public function detail(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],

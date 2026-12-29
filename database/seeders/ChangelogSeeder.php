@@ -2902,6 +2902,24 @@ HTML,
 <section class="cl-feature"><h3>在籍ボード</h3><p>製版とオンデマンドのダッシュボードでは、それぞれの部署のタブが最初に開きます。</p></section>
 HTML,
             ],
+            [
+                'version' => 'sb-direct-1',
+                'title' => '売上分析：独自受注の取り込みと、「合計／経由／独自」の切り替え',
+                'released_at' => '2026-12-29',
+                'summary' => 'サン・ブレーンが直接受けた案件（独自受注）の売上を取り込めるようにし、合計・サンエー印刷経由・独自受注を切り替えて見られるようにしました。',
+                'design_files' => ['z_instructions/SBDIRECT_PLAN1.md', 'z_instructions/SBDIRECT_MANAGER1.md'],
+                'claude_notes' => 'SBDIRECT。A（作業明細。企画_2026年_独自.xlsx）と B（受注の一覧。SB独自_2026.xlsx）を受注番号でつなぎ、sales_orders（order_channel=direct）を作る。金額と月は B、部署と内訳は A。部署を決められない受注は「部署未定」（unassigned）として全部署の合計にだけ入る。切り替えは SalesQueryService::forChannel()・salesApi・OrderChannelSwitch.vue。マイグレーションあり（sales 接続に3表）。',
+                'body' => <<<'HTML'
+<section class="cl-feature"><h3>独自受注の読み込み（サン・ブレーン）</h3><ul>
+<li>「Excel取込」に「独自受注の読み込み」を追加しました。受注の一覧と作業明細をまとめて選ぶと、受注番号でつないで売上に入れます。</li>
+<li>保存の前に、年ごとの件数・金額と、確認が必要な受注（番号が合わないもの、部署を決められないものなど）を表示します。</li>
+</ul></section>
+<section class="cl-feature"><h3>「合計／サンエー印刷経由／独自受注」の切り替え</h3><ul>
+<li>売上分析の各画面のタブの下に、切り替えのボタンを追加しました。グラフ・ランキング・前年比・Excel出力が、選んだものだけの数字になります。</li>
+<li>左右比較では、AとBで別々に選べます。同じ年の経由と独自を並べて比べられます。</li>
+</ul></section>
+HTML,
+            ],
         ];
 
         // 一部の機能だけを本番へ反映するときは、そのバージョンだけを登録できる（他の登録済みエントリを上書きしない）。

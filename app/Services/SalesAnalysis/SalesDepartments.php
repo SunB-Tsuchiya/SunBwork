@@ -15,6 +15,12 @@ use Illuminate\Support\Facades\Cache;
  */
 class SalesDepartments
 {
+    /**
+     * 部署未定（サン・ブレーンの独自受注で、部署を決められない受注。SBDIRECT_PLAN1.md §4.2）。
+     * 「全部署」の合計にだけ入る。選択肢・取込対象・登録状況の部署には含めない（enabledKeysFor() に出ない）。
+     */
+    public const UNASSIGNED = 'unassigned';
+
     /** @return array<string, string> key => label（sort_order順） */
     public static function labelsFor(int $companyId): array
     {
@@ -34,7 +40,7 @@ class SalesDepartments
 
     public static function labelForKey(int $companyId, string $key): ?string
     {
-        return self::labelsFor($companyId)[$key] ?? null;
+        return $key === self::UNASSIGNED ? '部署未定' : (self::labelsFor($companyId)[$key] ?? null);
     }
 
     public static function isEnabledFor(int $companyId, string $key): bool

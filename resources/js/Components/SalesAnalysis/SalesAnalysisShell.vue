@@ -4,6 +4,7 @@ import { Head, Link, usePage } from '@inertiajs/vue3';
 import ToastUnified from '@/Components/ToastUnified.vue';
 import SuperAdminContextSwitcher from '@/Components/SuperAdminContextSwitcher.vue';
 import SalesAnalysisNavigationTabs from '@/Components/SalesAnalysis/SalesAnalysisNavigationTabs.vue';
+import OrderChannelSwitch from '@/Components/SalesAnalysis/OrderChannelSwitch.vue';
 
 // 売上分析配下全画面の独立レイアウト（2026-10-09。実機フィードバック対応）。
 // AppLayoutは使わない（通常の全社共通ヘッダー・役割別タブ・通知アイコン類を持つと、
@@ -21,6 +22,9 @@ const props = defineProps({
 });
 
 const page = usePage();
+// 「合計／経由／独自」の切り替えを出す画面（左右比較は A・B で別々に選ぶので、その画面の中に置く）
+const CHANNEL_SWITCH_TABS = ['monthly', 'annual', 'fiscal_year', 'same_month', 'client_analysis', 'product_analysis', 'attention'];
+const showChannelSwitch = computed(() => !!page.props.supportsOrderChannels && CHANNEL_SWITCH_TABS.includes(props.active));
 const isSuperAdmin = computed(() => !!page.props.auth?.user?.isSuperAdmin);
 const dashboardHref = computed(() => {
     try {
@@ -60,6 +64,7 @@ const dashboardHref = computed(() => {
         </div>
 
         <div class="px-3 py-3 sm:px-4">
+            <OrderChannelSwitch v-if="showChannelSwitch" />
             <slot />
         </div>
     </div>

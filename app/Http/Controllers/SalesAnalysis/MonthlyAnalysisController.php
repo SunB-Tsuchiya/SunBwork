@@ -85,7 +85,7 @@ class MonthlyAnalysisController extends Controller
                 'initialYear' => $year,
                 'initialMonth' => $month,
                 'hasAnyData' => $hasAnyData,
-                'initialLatestPeriod' => $this->queryService->forCompany($companyId)->latestRegisteredMonth($departmentKey),
+                'initialLatestPeriod' => $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId))->latestRegisteredMonth($departmentKey),
                 'supportsOrderChannels' => SalesOrderChannels::supportsChannelsFor($companyId),
             ]);
         }
@@ -174,7 +174,7 @@ class MonthlyAnalysisController extends Controller
         ]);
 
         return response()->json([
-            'latest' => $this->queryService->forCompany($companyId)->latestRegisteredMonth($data['department_key']),
+            'latest' => $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId))->latestRegisteredMonth($data['department_key']),
         ]);
     }
 
@@ -265,7 +265,7 @@ class MonthlyAnalysisController extends Controller
     private function validatePeriod(Request $request): array
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in(SalesDepartments::enabledKeysFor($companyId))],

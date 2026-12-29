@@ -1001,3 +1001,16 @@ class MyNSystemTest extends TestCase
 - **得意先統合**: 他の分析画面と同じ切り替え（初期値「しない」）。ON のときはグループを1社として数える。
 - **Excel出力**: `SalesExportService::attentionWorkbook`（条件／増えた／減った／新規／休眠。新規・休眠は全件）。得意先名は文字列として書き、先頭が `=+-@` のときは `'` を付ける。監査ログ（`SalesAuditLog`、`export`、`attention`）には行数だけ。
 - **テスト**: `tests/Feature/SalesAnalysis/SalesAttentionTest.php`。`RefreshesSalesDatabase` を使い、自前の `setUp` が要るときは `use RefreshesSalesDatabase { RefreshesSalesDatabase::setUp as private setUpSalesDatabase; }` で呼ぶ（そのまま `parent::setUp()` だと、テスト会社が作られない）。
+
+
+## サン・ブレーンの独自受注と「合計／経由／独自」の切り替え（売上分析・2026-12-29）
+
+詳細設計は `z_instructions/SBDIRECT_PLAN1.md`。
+
+- **2種類のファイルで1つの売上になる**: A＝作業明細（`企画_2026年_独自.xlsx`。下版日は空欄、金額は約半数の受注で0）、B＝受注の一覧（`SB独自_2026.xlsx`）。受注番号でつなぐ。**金額＝B の受注額、月＝B の出荷日、部署と作業の内訳＝A**。
+- **元データを残して作り直す**: A は `sales_direct_lines`、B は `sales_direct_orders`、ファイルの記録は `sales_direct_files`。つないだ結果を `sales_orders`（`order_channel=direct`）に年ごとに作る（`SalesDirectImportService`）。分析は `sales_orders` だけを見る。直接 `sales_orders` を直さないこと（次の取込で作り直される）。
+- **部署**（`SalesDirectAllocator`）: A で金額のある部署に全額。複数なら A の金額の比率で分ける。どこも0なら、制作を除いて1部署に決まるときはそこ、決まらなければ**部署未定**（`SalesDepartments::UNASSIGNED`）。部署未定は「全部署」の合計にだけ入り、選択肢・登録状況の判定には出さない（`knownDepartmentKeys()`）。
+- **登録済みとする月**は、その年の最新の出荷月まで（今年は今月まで）。
+- **「（内訳なし）」の明細**: 受注額と明細の差。分類別・項目別の合計を売上とそろえるために足している。
+- **切り替え**: `SalesQueryService::forChannel()`。集計を足すときは `scopedActiveMonths()`・`activeOrdersQuery()`・`detailBreakdownQuery()` を起点にする（経路の絞り込みが自動で効く）。コントローラーでは `forCompany()` のあとに `->forChannel($this->requestedOrderChannel($companyId))`。画面からは素の `axios` ではなく `salesApi`（`useOrderChannel.js`）を使う。
+- 従来の「年度別データの読み込み」は `_独自.xlsx` を受け付けず、「独自受注の読み込み」へ案内する。

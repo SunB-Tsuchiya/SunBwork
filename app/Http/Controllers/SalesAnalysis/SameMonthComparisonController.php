@@ -44,7 +44,7 @@ class SameMonthComparisonController extends Controller
             ]);
         }
 
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
         $enabledKeys = SalesDepartments::enabledKeysFor($companyId);
 
         // 年次分析・データ登録状況からの深いリンク（部署・対象月指定）を優先する
@@ -90,7 +90,7 @@ class SameMonthComparisonController extends Controller
     public function summary(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
@@ -111,7 +111,7 @@ class SameMonthComparisonController extends Controller
     public function latestPeriod(Request $request)
     {
         $companyId = $this->requireSalesAnalysisCompanyId();
-        $this->queryService->forCompany($companyId);
+        $this->queryService->forCompany($companyId)->forChannel($this->requestedOrderChannel($companyId));
 
         $data = $request->validate([
             'department_key' => ['required', 'string', Rule::in([...SalesDepartments::enabledKeysFor($companyId), 'all'])],
